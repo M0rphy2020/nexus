@@ -139,10 +139,14 @@ def main() -> int:
     print("Capacity forecasts:")
     for forecast in forecasts:
         if forecast.days_remaining is not None:
-            print(
+            line = (
                 f"  {forecast.metric}: reaches {forecast.threshold:g}% in about "
-                f"{forecast.days_remaining} day(s) (r²={forecast.r_squared:.2f}, {forecast.samples} observations)"
+                f"{forecast.days_remaining} day(s) (r²={forecast.r_squared:.2f}, {forecast.samples} observations"
             )
+            if forecast.days_low is not None and forecast.days_high is not None:
+                line += f", 95% range {forecast.days_low}-{forecast.days_high}d"
+            line += f", EWMA momentum {forecast.momentum_per_day:+.2f}/day)"
+            print(line)
         else:
             print(f"  {forecast.metric}: no credible trend yet ({forecast.samples} observations)")
 

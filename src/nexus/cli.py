@@ -10,6 +10,7 @@ from nexus.config import load_config
 from nexus.core.models import SystemSnapshot
 from nexus.diagnostics.engine import collect_diagnostics, requires_process_evidence
 from nexus.diagnostics.incidents import build_incidents
+from nexus.diagnostics.lifecycle import read_states, set_status
 from nexus.diagnostics.remediation import build_remediation_plan
 from nexus.doctor import checks_to_dict, overall_status, run_checks
 from nexus.history import DEFAULT_SERVICE_AUDIT_PATH as AUDIT_PATH
@@ -65,10 +66,37 @@ def _print_doctor(snapshot: SystemSnapshot, json_output: bool = False, threshold
     return 1 if status == "warn" else 0
 
 
+def _print_incident(action: str, incident_id: str | None, note: str) -> int:
+    if action == "list":
+        states = read_states()
+        if not states:
+            print("No incident lifecycle records.")
+            return 0
+        for state in sorted(states.values(), key=lambda item: (item.updated_at, item.incident_id)):
+            line = f"{state.updated_at} | {state.status.upper():13} | {state.incident_id}"
+            if state.note:
+                line += f" | {state.note}"
+            print(line)
+        return 0
+
+    if not incident_id:
+        print("Incident id is required for ack, resolve, and open.")
+        return 2
+    status = {"ack": "acknowledged", "resolve": "resolved", "open": "open"}[action]
+    try:
+        state = set_status(incident_id, status, note=note)
+    except ValueError as exc:
+        print(f"Invalid incident update: {exc}")
+        return 2
+    print(f"Incident {state.incident_id} is now {state.status}.")
+    return 0
+
+
 def _print_diagnose(snapshot: SystemSnapshot, json_output: bool = False) -> int:
     config = load_config()
     observations = read_observations()
     findings, errors = collect_diagnostics(snapshot, observations, config)
+    incident_states = read_states()
     cpu_samples: list[ProcessSample] = []
     memory_samples: list[ProcessSample] = []
     if requires_process_evidence(findings):
@@ -90,7 +118,17 @@ def _print_diagnose(snapshot: SystemSnapshot, json_output: bool = False) -> int:
                     "finding_count": len(findings),
                     "findings": [finding.to_dict() for finding in findings],
                     "incident_count": len(incidents),
-                    "incidents": [incident.to_dict() for incident in incidents],
+                    "incidents": [
+                        {
+                            **incident.to_dict(),
+                            "lifecycle_status": (
+                                incident_states[incident.id].status
+                                if incident.id in incident_states
+                                else "open"
+                            ),
+                        }
+                        for incident in incidents
+                    ],
                     "remediation_steps": [step.to_dict() for step in remediation],
                     "observations_analyzed": len(observations),
                     "process_evidence": {
@@ -135,7 +173,9 @@ def _print_diagnose(snapshot: SystemSnapshot, json_output: bool = False) -> int:
     print()
     print(f"Incidents: {len(incidents)}")
     for incident in incidents:
-        print(f"  - {incident.id}: {incident.title}")
+        state = incident_states.get(incident.id)
+        marker = f" [{state.status.upper()}]" if state and state.status != "open" else ""
+        print(f"  - {incident.id}: {incident.title}{marker}")
         print(f"    {incident.summary}")
 
     print()
@@ -591,6 +631,10 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="emit machine-readable JSON output",
     )
+    incident = sub.add_parser("incident", help="acknowledge, resolve, or reopen a diagnostic incident")
+    incident.add_argument("action", choices=("ack", "resolve", "open", "list"))
+    incident.add_argument("incident_id", nargs="?", help="incident identifier, for example incident:storage:disk-capacity-forecast")
+    incident.add_argument("--note", default="", help="optional operator note recorded with the status")
     sub.add_parser("automate", help="evaluate automation rules in dry-run mode").add_argument(
         "--json",
         action="store_true",
@@ -695,6 +739,9 @@ def _dispatch(args: argparse.Namespace) -> int:
             return 2
         from nexus.server.app import run_server
         return run_server(host=args.host, port=args.port, interval=args.interval, token=args.token)
+
+    if args.command == "incident":
+        return _print_incident(args.action, args.incident_id, args.note)
 
     if args.command == "services":
         return _print_services(args.json)

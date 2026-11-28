@@ -66,9 +66,21 @@ nexus diagnose --json
 
 The pipeline collects evidence, derives deterministic findings, groups related findings into incidents, and produces remediation proposals. It is read-only and does not execute its own proposals.
 
-When at least three observations exist in `.nexus/observations.jsonl`, `nexus diagnose` also evaluates persistent memory, disk, and CPU trends and reports them as findings, so sustained pressure is distinguished from a single spike.
+When at least three observations exist in the telemetry store, `nexus diagnose` also evaluates persistent memory, disk, and CPU trends and reports them as findings, so sustained pressure is distinguished from a single spike.
 
-JSON output includes fields such as `finding_count`, `findings`, `incident_count`, `incidents`, `remediation_steps`, `observations_analyzed`, `collection_errors`, and `read_only`.
+JSON output includes fields such as `finding_count`, `findings`, `incident_count`, `incidents` (with `lifecycle_status`), `remediation_steps`, `observations_analyzed`, `collection_errors`, and `read_only`.
+
+### Incident lifecycle
+
+Incident records are deterministic, so their lifecycle is managed explicitly:
+
+```bash
+nexus incident ack incident:storage:disk-capacity-forecast --note "cleanup scheduled"
+nexus incident resolve incident:storage:disk-capacity-forecast
+nexus incident list
+```
+
+Acknowledged and resolved incidents are marked in every diagnose surface, so a known problem is visually separated from a new one. Lifecycle updates only record the operator's decision; they never mutate services or packages.
 
 ## 4. `nexus status`
 
@@ -453,6 +465,7 @@ The recorder should correlate capture periods with NEXUS audit and operational t
 | `nexus watch` | live read-only terminal dashboard | No |
 | `nexus serve` | local read-only web console + JSON API | No |
 | `nexus diagnose` | findings, incidents, remediation proposals | No |
+| `nexus incident ack/resolve/open/list` | manage incident lifecycle records | local records only |
 | `nexus automate` | automation-rule dry run | No |
 | `nexus services` | service inspection | No |
 | `nexus packages` | package update inspection | No |

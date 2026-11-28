@@ -7,9 +7,11 @@ from nexus.observability.forecast import (
     MetricForecast,
     build_forecasts,
     days_until_threshold,
+    ewma,
     forecast_evidence,
     latest_zscore,
     linear_trend,
+    slope_standard_error,
 )
 from nexus.observability.history import Observation
 
@@ -112,12 +114,56 @@ class ForecastAssemblyTests(unittest.TestCase):
 
     def test_evidence_line_mentions_days_and_fit(self) -> None:
         forecast = MetricForecast(
-            metric="disk_used_percent", threshold=85.0, days_remaining=12, slope_per_day=0.5, r_squared=0.9, samples=9
+            metric="disk_used_percent", threshold=85.0, days_remaining=12, slope_per_day=0.5, r_squared=0.9, samples=9,
+            days_low=9, days_high=17, momentum_per_day=0.48,
         )
         text = forecast_evidence(forecast)
         self.assertIn("12", text)
         self.assertIn("r²=0.90", text)
         self.assertIn("0.5", text)
+        self.assertIn("95% range: 9–17 day(s)", text)
+        self.assertIn("+0.48", text)
+
+    def test_perfect_fit_has_degenerate_confidence_range(self) -> None:
+        observations = [observation(days_ago=9 - index, disk=60.0 + 1.0 * index) for index in range(10)]
+        forecasts = build_forecasts(observations)
+        disk = next(forecast for forecast in forecasts if forecast.metric == "disk_used_percent")
+        self.assertEqual(disk.days_remaining, 16)
+        self.assertEqual(disk.days_low, 16)
+        self.assertEqual(disk.days_high, 16)
+        self.assertAlmostEqual(disk.momentum_per_day, 1.0, places=3)
+
+    def test_noisy_credible_forecast_brackets_the_point_estimate(self) -> None:
+        values = [70.0, 71.2, 72.1, 73.3, 74.2, 75.4, 76.1, 77.3]
+        observations = [
+            Observation(
+                timestamp=(datetime(2026, 11, 20, 12, 0, tzinfo=UTC) + timedelta(days=index)).isoformat(),
+                snapshot={"cpu": {"load_percent": 10.0}, "memory": {"used_percent": 50.0}, "disk": {"used_percent": value}},
+            )
+            for index, value in enumerate(values)
+        ]
+        forecasts = build_forecasts(observations)
+        disk = next(forecast for forecast in forecasts if forecast.metric == "disk_used_percent")
+        self.assertIsNotNone(disk.days_remaining)
+        self.assertIsNotNone(disk.days_low)
+        self.assertIsNotNone(disk.days_high)
+        self.assertLessEqual(disk.days_low, disk.days_remaining)
+        self.assertLessEqual(disk.days_remaining, disk.days_high)
+
+    def test_ewma_smooths_recently_weighted(self) -> None:
+        smoothed = ewma([10.0, 10.0, 10.0, 20.0, 20.0], alpha=0.7)
+        self.assertEqual(smoothed[0], 10.0)
+        self.assertGreater(smoothed[-1], 17.0)
+        self.assertLess(smoothed[-1], 20.0)
+        with self.assertRaises(ValueError):
+            ewma([1.0], alpha=0.0)
+
+    def test_slope_standard_error_is_zero_for_exact_lines(self) -> None:
+        points = [(float(index), 10.0 + 0.5 * index) for index in range(6)]
+        trend = linear_trend(points)
+        error = slope_standard_error(points, trend)
+        self.assertIsNotNone(error)
+        self.assertAlmostEqual(error, 0.0, places=9)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ from nexus.cli import (
     _print_diagnose,
     _print_doctor,
     _print_history,
+    _print_incident,
     _print_service_action,
     _print_services,
     _print_status,
@@ -481,6 +482,47 @@ class ServeWatchParserTests(unittest.TestCase):
         self.assertEqual(args.host, "127.0.0.1")
         self.assertEqual(args.port, 9000)
         self.assertEqual(args.token, "abc")
+
+    def test_incident_parser_accepts_actions(self):
+        args = build_parser().parse_args(["incident", "ack", "incident:storage:disk-capacity-forecast", "--note", "seen"])
+        self.assertEqual(args.command, "incident")
+        self.assertEqual(args.action, "ack")
+        self.assertEqual(args.incident_id, "incident:storage:disk-capacity-forecast")
+        self.assertEqual(args.note, "seen")
+
+    def test_incident_requires_id_for_status_changes(self):
+        output = io.StringIO()
+        with patch("nexus.cli.read_states", return_value={}), contextlib.redirect_stdout(output):
+            code = _print_incident("ack", None, "")
+        self.assertEqual(code, 2)
+        self.assertIn("Incident id is required", output.getvalue())
+
+    def test_incident_updates_lifecycle(self):
+        from nexus.diagnostics.lifecycle import IncidentState
+
+        output = io.StringIO()
+        with patch(
+            "nexus.cli.set_status",
+            return_value=IncidentState("incident:x", "acknowledged", "2026-09-16T12:00:00+00:00", "checked"),
+        ) as setter, contextlib.redirect_stdout(output):
+            code = _print_incident("ack", "incident:x", "checked")
+        self.assertEqual(code, 0)
+        setter.assert_called_once_with("incident:x", "acknowledged", note="checked")
+        self.assertIn("incident:x is now acknowledged", output.getvalue())
+
+    def test_incident_list_renders_states(self):
+        from nexus.diagnostics.lifecycle import IncidentState
+
+        states = {
+            "incident:a": IncidentState("incident:a", "acknowledged", "2026-09-16T12:00:00+00:00", "seen"),
+            "incident:b": IncidentState("incident:b", "resolved", "2026-09-16T13:00:00+00:00", ""),
+        }
+        output = io.StringIO()
+        with patch("nexus.cli.read_states", return_value=states), contextlib.redirect_stdout(output):
+            code = _print_incident("list", None, "")
+        self.assertEqual(code, 0)
+        self.assertIn("ACKNOWLEDGED", output.getvalue())
+        self.assertIn("incident:b", output.getvalue())
 
     def test_service_action_reports_missing_backend_cleanly(self):
         output = io.StringIO()

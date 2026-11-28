@@ -102,6 +102,7 @@ The result is intentionally personal, local-first, and inspectable. There is no 
 | Plan package changes | `nexus packages update` | Confirmation-gated update proposals |
 | Control a service | `nexus service start/stop/restart` | Named, confirmed, auditable actions |
 | Review operations | `nexus history` | Unified service + scheduler audit history |
+| Manage incidents | `nexus incident` | Acknowledge, resolve, and list incident lifecycle records |
 | Automate safely | `nexus automate` | Allow-listed dry-run automation |
 | Schedule jobs | `nexus-scheduler` | Controlled recurring jobs with failure isolation |
 | Use a desktop interface | `nexus-gui` | GUI operations, incidents and telemetry |
@@ -322,16 +323,18 @@ The architecture also exposes extension points through the plugin system and con
 NEXUS is intentionally built with boring, inspectable primitives where they make sense:
 
 - Python 3.11+
-- `unittest` test suite (150+ tests)
+- `unittest` test suite (220+ tests)
 - injectable system command runners for deterministic tests
 - structured dataclasses/models for findings and incidents
-- JSON and JSON Lines for machine-readable output and audit records
+- JSON and JSON Lines for machine-readable output; SQLite (WAL) for local telemetry, audit, and incident stores with automatic legacy migration
+- gated statistical capacity forecasting (least squares trends, slope standard error with 95% confidence ranges, EWMA momentum, r² quality gates, horizon limits)
 - a local read-only web console and JSON API built on the standard library's `http.server`
 - native Linux package/service capability detection
 - read-only Windows telemetry (ctypes, `tasklist`, `sc.exe`) so the platform can be developed and demoed on workstations
-- PySide6 for the desktop UI
+- PySide6 for the desktop UI, with its presentation logic extracted into Qt-free, headless-tested modules
 - GitHub Actions CI across Python 3.11, 3.12 and 3.13 plus a ruff lint job
 - ruff-enforced lint policy declared in `pyproject.toml`
+- build-and-check workflow for sdist/wheel on every version tag
 - system-wide installation using the host Python, without requiring pipx
 
 The project favors small explicit boundaries over a large framework abstraction.

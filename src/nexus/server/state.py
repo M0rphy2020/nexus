@@ -11,6 +11,7 @@ from typing import Any
 from nexus.config import load_config
 from nexus.diagnostics.engine import collect_diagnostics, requires_process_evidence
 from nexus.diagnostics.incidents import build_incidents
+from nexus.diagnostics.lifecycle import read_states
 from nexus.diagnostics.remediation import build_remediation_plan
 from nexus.doctor import checks_to_dict, overall_status, run_checks
 from nexus.observability.anomalies import detect_trends
@@ -70,7 +71,9 @@ class TelemetryService:
         def produce() -> dict:
             snapshot = collect_snapshot()
             observations = read_observations()
-            findings, errors = collect_diagnostics(snapshot, observations)
+            findings, errors = collect_diagnostics(snapshot, observations, load_config())
+            incident_states = read_states()
+            incidents = build_incidents(findings)
             cpu_samples = []
             memory_samples = []
             if requires_process_evidence(findings):
@@ -84,7 +87,18 @@ class TelemetryService:
             return {
                 "finding_count": len(findings),
                 "findings": [finding.to_dict() for finding in findings],
-                "incident_count": len(build_incidents(findings)),
+                "incident_count": len(incidents),
+                "incidents": [
+                    {
+                        **incident.to_dict(),
+                        "lifecycle_status": (
+                            incident_states[incident.id].status
+                            if incident.id in incident_states
+                            else "open"
+                        ),
+                    }
+                    for incident in incidents
+                ],
                 "remediation_steps": [step.to_dict() for step in build_remediation_plan(findings)],
                 "observations_analyzed": len(observations),
                 "process_evidence": {

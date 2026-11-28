@@ -4,6 +4,23 @@ All notable changes to NEXUS are documented here.
 
 ## [Unreleased] - 2026-11-28
 
+### Added — operational maturity (v0.7)
+
+- Added a SQLite storage layer (`nexus/storage.py`): WAL-journaled, always-closed connections and a generic legacy-JSONL migrator. The default telemetry, service-audit, and scheduler-audit stores now live in `.nexus/observations.db`, `.nexus/audit.db`, and `.nexus/scheduler-audit.db`; legacy `.jsonl` files are imported exactly once on first use and renamed to `*.jsonl.migrated` so no history is ever lost. Explicit `.jsonl` paths keep working for tests and exports.
+- Added the incident lifecycle (`nexus incident ack|resolve|open|list [--note]`): incidents move through open → acknowledged → resolved in `.nexus/incidents.db`, and every diagnose surface (CLI, JSON, standalone command, web console) reports `lifecycle_status` next to the evidence. Managing an incident never touches the system; it records the operator's decision next to it.
+- Forecast credibility now ships with statistics: a 95% confidence interval on the predicted crossing day (via the slope standard error) and a short-term EWMA momentum companion to the OLS slope. The point estimate is unchanged; the range is honest about uncertainty.
+- Added headless GUI logic tests: the GUI's text builders moved into Qt-free `nexus.gui.text` and are covered by display-less tests; `nexus.gui.pages` keeps re-exporting them for compatibility.
+- Added `examples/plugins/disk_quoter.py`: a complete, contract-tested example plugin (manifest + register) demonstrating the versioned plugin API from the outside.
+- Packaging maturity: PyPI metadata (keywords, topical classifiers, project URLs), a `Build` GitHub Actions workflow that builds and twine-checks the sdist and wheel on every `v*` tag, and version 0.7.0a1.
+
+### Safety
+
+- The SQLite layer is strictly local storage; no network, no telemetry egress changes.
+- Incident lifecycle updates are bookkeeping only — they never mutate services, packages, or files.
+- The confidence-interval math adds honesty, not authority: a wider range is shown as a range, never as a stronger claim.
+
+## [0.6.0a1] - 2026-11-28
+
 ### Added — predictive intelligence
 
 - Added statistical capacity forecasting over persisted observations (`nexus/observability/forecast.py`): an ordinary least squares trend fit over `(days, value)` points with explicit credibility gates — minimum sample count, positive slope, fit quality (r²) above the configured minimum, and a threshold crossing inside the configured horizon. A forecast that cannot be trusted is not reported.

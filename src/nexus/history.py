@@ -5,9 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from nexus.scheduler.audit import DEFAULT_AUDIT_PATH, read_entries
+from nexus.services.audit import DEFAULT_SERVICE_AUDIT_DB as DEFAULT_SERVICE_AUDIT_PATH
 from nexus.services.audit import read_audit_entries
-
-DEFAULT_SERVICE_AUDIT_PATH = Path(".nexus/audit.jsonl")
 
 
 def collect_history(

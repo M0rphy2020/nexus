@@ -5,6 +5,7 @@ from nexus import __version__
 from nexus.config import load_config
 from nexus.diagnostics.engine import collect_diagnostics, requires_process_evidence
 from nexus.diagnostics.incidents import build_incidents
+from nexus.diagnostics.lifecycle import read_states
 from nexus.diagnostics.remediation import build_remediation_plan
 from nexus.observability.history import read_observations
 from nexus.sensors.processes import collect_processes, format_percent, top_by_memory
@@ -35,6 +36,7 @@ def _run(args: argparse.Namespace) -> int:
     observations = read_observations()
     config = load_config()
     findings, errors = collect_diagnostics(snapshot, observations, config)
+    incident_states = read_states()
     cpu_samples = []
     memory_samples = []
     if requires_process_evidence(findings):
@@ -53,7 +55,17 @@ def _run(args: argparse.Namespace) -> int:
             "finding_count": len(findings),
             "findings": [finding.to_dict() for finding in findings],
             "incident_count": len(incidents),
-            "incidents": [incident.to_dict() for incident in incidents],
+            "incidents": [
+                {
+                    **incident.to_dict(),
+                    "lifecycle_status": (
+                        incident_states[incident.id].status
+                        if incident.id in incident_states
+                        else "open"
+                    ),
+                }
+                for incident in incidents
+            ],
             "remediation_steps": [step.to_dict() for step in remediation],
             "observations_analyzed": len(observations),
             "process_evidence": {
@@ -90,7 +102,9 @@ def _run(args: argparse.Namespace) -> int:
     print()
     print(f"Incidents: {len(incidents)}")
     for incident in incidents:
-        print(f"  - {incident.id}: {incident.title}")
+        state = incident_states.get(incident.id)
+        marker = f" [{state.status.upper()}]" if state and state.status != "open" else ""
+        print(f"  - {incident.id}: {incident.title}{marker}")
         print(f"    Summary: {incident.summary}")
 
     print()

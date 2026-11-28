@@ -50,6 +50,9 @@ class MetricForecast:
     slope_per_day: float
     r_squared: float
     samples: int
+    days_low: int | None = None
+    days_high: int | None = None
+    momentum_per_day: float = 0.0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -93,6 +96,50 @@ def linear_trend(points: Sequence[tuple[float, float]]) -> TrendResult | None:
     # A perfectly flat series has an exact fit; there is simply no growth.
     r_squared = 1.0 if variance_y == 0 else ((count * sum_xy - sum_x * sum_y) ** 2) / (denominator * variance_y)
     return TrendResult(slope_per_day=slope, intercept=intercept, r_squared=r_squared, samples=count)
+
+
+def slope_standard_error(points: Sequence[tuple[float, float]], trend: TrendResult) -> float | None:
+    """Standard error of the fitted slope via residual variance (needs n >= 3)."""
+    count = trend.samples
+    if count < 3:
+        return None
+    base = points[0][0]
+    residuals_squared = 0.0
+    sum_x = 0.0
+    for x_raw, y in points:
+        x = x_raw - base
+        residuals_squared += (y - (trend.intercept + trend.slope_per_day * x)) ** 2
+        sum_x += x
+    mean_x = sum_x / count
+    sxx = sum((point[0] - base - mean_x) ** 2 for point in points)
+    if sxx == 0:
+        return None
+    residual_variance = residuals_squared / (count - 2)
+    return (residual_variance / sxx) ** 0.5
+
+
+def ewma(values: Sequence[float], alpha: float = 0.35) -> list[float]:
+    """Exponentially weighted moving average; recent values weigh more."""
+    if not values:
+        return []
+    if not 0 < alpha <= 1:
+        raise ValueError("alpha must be in (0, 1]")
+    smoothed = [float(values[0])]
+    for value in values[1:]:
+        smoothed.append(alpha * float(value) + (1 - alpha) * smoothed[-1])
+    return smoothed
+
+
+def _momentum(points: Sequence[tuple[float, float]]) -> float:
+    """EWMA of day-over-day value changes; a short-term companion to the OLS slope."""
+    deltas = [
+        (second[1] - first[1]) / (second[0] - first[0])
+        for first, second in zip(points, points[1:], strict=False)
+        if second[0] > first[0]
+    ]
+    if not deltas:
+        return 0.0
+    return round(ewma(deltas)[-1], 4)
 
 
 def days_until_threshold(
@@ -153,6 +200,20 @@ def build_forecasts(
             min_r_squared=forecast_config.min_fit_quality,
             horizon_days=forecast_config.horizon_days,
         )
+        days_low: int | None = None
+        days_high: int | None = None
+        if days is not None and trend is not None:
+            error = slope_standard_error(points, trend)
+            if error is not None:
+                last_x = points[-1][0] - points[0][0]
+                predicted_now = trend.intercept + trend.slope_per_day * last_x
+                gap = threshold - predicted_now
+                slope_low = trend.slope_per_day - 1.96 * error
+                slope_high = trend.slope_per_day + 1.96 * error
+                if slope_high > 0:
+                    days_low = max(1, int(round(gap / slope_high)))
+                if slope_low > 0:
+                    days_high = max(days_low or 1, int(round(gap / slope_low)))
         forecasts.append(
             MetricForecast(
                 metric=metric,
@@ -161,6 +222,9 @@ def build_forecasts(
                 slope_per_day=round(trend.slope_per_day, 4) if trend else 0.0,
                 r_squared=round(trend.r_squared, 4) if trend else 0.0,
                 samples=len(points),
+                days_low=days_low,
+                days_high=days_high,
+                momentum_per_day=_momentum(points),
             )
         )
     return forecasts
@@ -168,8 +232,13 @@ def build_forecasts(
 
 def forecast_evidence(forecast: MetricForecast) -> str:
     """Human-readable evidence line for a credible forecast."""
-    return (
+    text = (
         f"Recent history ({forecast.samples} observations, fit quality r²={forecast.r_squared:.2f}) "
         f"reaches {forecast.threshold:g}% in about {forecast.days_remaining} day(s) at the current rate "
         f"(+{forecast.slope_per_day:.2f} points/day)."
     )
+    if forecast.days_low is not None and forecast.days_high is not None:
+        text += f" 95% range: {forecast.days_low}–{forecast.days_high} day(s)."
+    if forecast.days_remaining is not None:
+        text += f" Recent momentum (EWMA): {forecast.momentum_per_day:+.2f} points/day."
+    return text

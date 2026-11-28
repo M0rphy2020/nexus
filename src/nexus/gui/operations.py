@@ -18,7 +18,7 @@ from nexus.automation.rules import evaluate_rules
 from nexus.doctor import overall_status, run_checks
 from nexus.reporting import snapshot_to_json
 from nexus.sensors.system import collect_snapshot
-from nexus.services.audit import read_audit_entries
+from nexus.services.audit import DEFAULT_SERVICE_AUDIT_DB, read_audit_entries
 
 
 class OperationsPage(QFrame):
@@ -150,7 +150,7 @@ class OperationsPage(QFrame):
         self.output.setPlainText(f"NEXUS report\n\nReport written to:\n{path}\n\nNo system changes were made.")
 
     def show_history(self) -> None:
-        entries = read_audit_entries(Path(".nexus/audit.jsonl"), limit=50)
+        entries = read_audit_entries(DEFAULT_SERVICE_AUDIT_DB, limit=50)
         if not entries:
             self.output.setPlainText("NEXUS history\n\nNo service action audit entries found.")
             return
