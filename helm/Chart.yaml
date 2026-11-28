@@ -1,0 +1,57 @@
+apiVersion: v2
+name: nexus
+description: Safety-first Linux system intelligence and automation platform
+type: application
+version: 1.0.0a1
+appVersion: "1.0.0a1"
+home: https://github.com/M0rphy2020/nexus
+sources:
+  - https://github.com/M0rphy2020/nexus
+maintainers:
+  - name: Abdullah Enes Gülerli
+
+deployment:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/m0rphy2020/nexus
+    tag: "1.0.0a1"
+    pullPolicy: IfNotPresent
+  ports:
+    http: 8791
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+
+service:
+  type: ClusterIP
+  port: 8791
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  path: /metrics
+
+config: |
+  # NEXUS configuration (mounted as /app/.nexus/config.toml)
+  [doctor]
+  memory_warn_percent = 90
+  disk_warn_percent = 85
+  [forecast]
+  horizon_days = 90
+  min_samples = 5

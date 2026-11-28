@@ -14,6 +14,14 @@ All notable changes to NEXUS are documented here.
 - Added **webhook tests** (`tests/test_webhook.py`): structured payload verification, failed-webhook handling, config loading, and URL filtering.
 - Added **data retention auto-cleanup** in the scheduler's `observe` action: after recording an observation, telemetry history is automatically pruned to the configured limit (500 by default), so the SQLite store never grows unbounded.
 
+### Added — multi-host platform (final heroic)
+
+- Added **multi-host agent architecture** (`nexus/agent/`): `nexus-agent --server http://central:8791` runs on remote hosts, collects the same read-only telemetry as the CLI, and POSTs structured JSON reports to the central server. Agents are push-only (no listening port), fire-and-forget with a configurable interval, and support free-form labels for environment/rack/role tagging. The server accepts reports via a single controlled `POST /api/report` ingestion endpoint (the only POST exception to the read-only 405 rule) and exposes them via `GET /api/agents`.
+- Added **agent protocol specification** (`docs/agent-protocol.md`): documents the wire format, security model, storage schema, and design principles.
+- Added a **Kubernetes Helm chart** (`helm/`): production-ready chart with Deployment (liveness + readiness probes, security context, resource limits), ConfigMap for NEXUS thresholds, Service, and optional ServiceMonitor for Prometheus Operator integration.
+- Added `nexus-agent` CLI entry point in `pyproject.toml`.
+- Added **agent tests** (`tests/test_agent.py`): collector payload structure, reporter send/retry, server-side report acceptance (200), invalid report rejection (400), non-report POST rejection (405), and agents listing.
+
 ## [previous] - 2026-11-28
 
 - Added a **Prometheus `/metrics` endpoint** (`nexus/server/metrics.py`): the web console now exports every gauge — CPU, memory, disk, service counts, package updates, findings, observations — in standard text exposition format with `HELP` and `TYPE` blocks. Grafana and any OpenMetrics scraper can consume NEXUS with zero adapters.

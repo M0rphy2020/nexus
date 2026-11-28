@@ -45,6 +45,7 @@ nexus-summary = "nexus.summary_cli:main"
 nexus-plugins = "nexus.plugins.commands:main"
 nexus-capture = "nexus.capture.commands:main"
 nexus-serve = "nexus.server.app:main"
+nexus-agent = "nexus.agent.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

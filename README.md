@@ -97,6 +97,10 @@ The result is intentionally personal, local-first, and inspectable. There is no 
 | Alert on capacity forecasts | `nexus-scheduler` + webhooks | POST structured JSON alerts to webhook URLs |
 | Import a Grafana dashboard | `grafana/nexus-dashboard.json` | Pre-built dashboard for all NEXUS gauges |
 | Deploy as a systemd service | `systemd/nexus-serve.service` | Hardened unit with loopback-only access |
+| Monitor remote hosts | `nexus-agent --server http://central:8791` | Multi-host agent with structured JSON reporting |
+| Deploy on Kubernetes | `helm install nexus ./helm` | Helm chart with ServiceMonitor for Prometheus Operator |
+| Read architecture decisions | `docs/adr.md` | Four documented ADRs covering storage, forecasting, security, integrity |
+| Read the agent protocol | `docs/agent-protocol.md` | Multi-host wire format and security model |
 | Run health checks | `nexus doctor` | Non-destructive CPU, memory, disk, network health checks |
 | Export health data | `nexus report` | Structured JSON report |
 | Diagnose problems | `nexus diagnose` | Findings → incidents → remediation proposals (current + persisted trend evidence + live process evidence + capacity forecasts) |
@@ -340,6 +344,8 @@ NEXUS is intentionally built with boring, inspectable primitives where they make
 - pre-built Grafana dashboard for the /metrics Prometheus endpoint
 - production systemd service units with security hardening
 - Architecture Decision Records (docs/adr.md) covering storage, forecasting, security, and integrity
+- multi-host agent architecture (nexus-agent with push-only JSON reporting)
+- Kubernetes Helm chart with ServiceMonitor for Prometheus Operator
 - API versioning: /api/v1/* as alias for /api/*
 - native Linux package/service capability detection
 - read-only Windows telemetry (ctypes, `tasklist`, `sc.exe`) so the platform can be developed and demoed on workstations

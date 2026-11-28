@@ -107,6 +107,22 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
         except (OSError, RuntimeError, KeyError):
             self._send(b"nexus_up 0\n", "text/plain; version=0.0.4; charset=utf-8")
 
+    def _accept_agent_report(self) -> None:
+        """Receive and store a remote agent's telemetry report (the single controlled ingestion path)."""
+        content_length = int(self.headers.get("Content-Length", 0))
+        if content_length > 1_000_000:
+            return self._send_json({"error": "report too large (max 1MB)", "read_only": True}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+        try:
+            body = self.rfile.read(content_length)
+            payload = json.loads(body)
+        except (ValueError, OSError):
+            return self._send_json({"error": "invalid JSON body", "read_only": True}, HTTPStatus.BAD_REQUEST)
+        from nexus.server.agents import store_report
+
+        if store_report(payload):
+            return self._send_json({"status": "accepted", "read_only": True})
+        return self._send_json({"error": "missing agent_id or timestamp", "read_only": True}, HTTPStatus.BAD_REQUEST)
+
     def _route(self, path: str, query: dict) -> None:
         service = self.service
         # API versioning: /api/v1/status is an alias for /api/status.
@@ -129,6 +145,10 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             return self._send_json({"count": len(entries), "entries": entries, "read_only": True})
         if path == "/api/observations":
             return self._send_json(service.observations(limit=_query_int(query, "limit", 120, 1)))
+        if path == "/api/agents":
+            from nexus.server.agents import list_agents
+
+            return self._send_json({"count": 0, "agents": list_agents(), "read_only": True})
         return self._send_json({"error": f"unknown endpoint: {path}", "read_only": True}, HTTPStatus.NOT_FOUND)
 
     def _reject_mutation(self) -> None:
@@ -138,7 +158,12 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
         )
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
+        """Accept agent telemetry reports; reject all other mutations."""
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/report":
+            return self._accept_agent_report()
         self._reject_mutation()
+        return None
 
     def do_PUT(self) -> None:  # noqa: N802 - http.server API
         self._reject_mutation()
