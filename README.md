@@ -93,6 +93,7 @@ The result is intentionally personal, local-first, and inspectable. There is no 
 | Find the resource hogs | `nexus top` | Busiest processes by CPU and memory, read-only |
 | Watch the machine live | `nexus watch` | Refreshing read-only terminal dashboard |
 | Open a local web console | `nexus serve` | Read-only browser dashboard + JSON API on loopback |
+| Export Prometheus metrics | `nexus serve` → `/metrics` | Standard gauges consumable by Grafana |
 | Run health checks | `nexus doctor` | Non-destructive CPU, memory, disk, network health checks |
 | Export health data | `nexus report` | Structured JSON report |
 | Diagnose problems | `nexus diagnose` | Findings → incidents → remediation proposals (current + persisted trend evidence + live process evidence + capacity forecasts) |
@@ -329,6 +330,10 @@ NEXUS is intentionally built with boring, inspectable primitives where they make
 - JSON and JSON Lines for machine-readable output; SQLite (WAL) for local telemetry, audit, and incident stores with automatic legacy migration
 - gated statistical capacity forecasting (least squares trends, slope standard error with 95% confidence ranges, EWMA momentum, r² quality gates, horizon limits)
 - a local read-only web console and JSON API with rate limiting, built on the standard library's `http.server`
+- Prometheus `/metrics` endpoint for Grafana and OpenMetrics-compatible scrapers
+- hash-chain audit integrity (SHA-256 linked entries, tamper-evident)
+- sparkline trend charts in the web console (canvas-rendered, zero dependencies)
+- performance benchmark tests with 100ms endpoint budgets and cache efficiency proofs
 - native Linux package/service capability detection
 - read-only Windows telemetry (ctypes, `tasklist`, `sc.exe`) so the platform can be developed and demoed on workstations
 - PySide6 for the desktop UI, with its presentation logic extracted into Qt-free, headless-tested modules

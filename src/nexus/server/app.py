@@ -23,6 +23,7 @@ from nexus import __version__
 from nexus.history import collect_history
 from nexus.sensors.system import SensorError
 from nexus.server.dashboard import DASHBOARD_HTML
+from nexus.server.metrics import render_metrics
 from nexus.server.ratelimit import TokenBucket
 from nexus.server.state import TelemetryService
 
@@ -86,9 +87,25 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
                 return self._send(DASHBOARD_HTML.encode("utf-8"), "text/html; charset=utf-8")
             if path == "/api/health":
                 return self._send_json({"status": "ok", "version": __version__, "read_only": True})
+            if path == "/metrics":
+                return self._send_prometheus_metrics()
             return self._route(path, query)
         except SensorError as exc:
             return self._send_json({"error": str(exc), "read_only": True}, HTTPStatus.SERVICE_UNAVAILABLE)
+
+    def _send_prometheus_metrics(self) -> None:
+        """Render Prometheus text exposition format from all telemetry views."""
+        try:
+            body = render_metrics(
+                status=self.service.status(),
+                services=self.service.services(),
+                packages=self.service.packages(),
+                diagnose=self.service.diagnose(),
+                observations_count=len(self.service.observations(limit=500)["observations"]),
+            )
+            self._send(body.encode("utf-8"), "text/plain; version=0.0.4; charset=utf-8")
+        except (OSError, RuntimeError, KeyError):
+            self._send(b"nexus_up 0\n", "text/plain; version=0.0.4; charset=utf-8")
 
     def _route(self, path: str, query: dict) -> None:
         service = self.service

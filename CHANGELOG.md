@@ -4,7 +4,16 @@ All notable changes to NEXUS are documented here.
 
 ## [Unreleased] - 2026-11-28
 
-### Added — full heroic engineering quality (v1.0.0a1)
+### Added — platform integration and performance guarantees
+
+- Added a **Prometheus `/metrics` endpoint** (`nexus/server/metrics.py`): the web console now exports every gauge — CPU, memory, disk, service counts, package updates, findings, observations — in standard text exposition format with `HELP` and `TYPE` blocks. Grafana and any OpenMetrics scraper can consume NEXUS with zero adapters.
+- Added **hash-chain audit integrity** (`nexus/audit/integrity.py`): every audit entry's SHA-256 is linked to its predecessor, making silent tampering detectable. `verify_chain` recomputes the full chain and `build_chain_hashes` produces verifiable links. Includes a property-based test that verifies tampering at any position is always detected (50 trials with randomized chain lengths and tamper positions).
+- Added **sparkline trend charts** in the web console: canvas-rendered CPU/memory/disk lines over persisted observations, drawn entirely in vanilla JS with no external chart library.
+- Added **performance benchmark tests** (`tests/test_benchmark.py`): every endpoint must respond within a 100ms budget (generous for CI runners), and the TTL cache is proven to reduce three sequential requests to exactly one collector invocation. These tests serve as regression guards: if a future change slows any endpoint, CI catches it immediately.
+- Added **metrics endpoint tests** (`tests/test_metrics.py`): verifies the Prometheus format, content-type, and that all gauges are present.
+- Added **integrity tests** (`tests/test_integrity.py`): chain verification, tamper detection, missing entry detection, determinism, and property-based tampering with randomized inputs.
+
+## [1.0.0a1] - 2026-11-28
 
 - Added **rate limiting** on the web console (`nexus/server/ratelimit.py`): a thread-safe token bucket per client IP, configurable via `--rate` and `--burst`, returning HTTP 429 with a `Retry-After` header. The console is now safe against refresh storms even without the cache.
 - Added an **OpenAPI 3.1 specification** (`docs/openapi.yaml`) documenting every JSON API endpoint, response shape, and authentication scheme.

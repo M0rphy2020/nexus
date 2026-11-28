@@ -51,7 +51,8 @@ DASHBOARD_HTML = """<!doctype html>
     <div class="row"><span>CPU load</span><span id="cpuval">—</span></div><div class="meter"><i id="cpubar"></i></div>
     <div class="row"><span>Memory</span><span id="memval">—</span></div><div class="meter"><i id="membar"></i></div>
     <div class="row"><span>Disk</span><span id="diskval">—</span></div><div class="meter"><i id="diskbar"></i></div>
-    <div class="row dim"><span>Network interfaces</span><span id="netval">—</span></div></div>
+    <div class="row dim"><span>Network interfaces</span><span id="netval">—</span></div>
+    <canvas id="sparkline" width="280" height="60" style="width:100%;height:60px;margin-top:4px;"></canvas></div>
   <div class="card"><h2>Health</h2><div class="big" id="health">—</div><div id="checks"></div></div>
   <div class="card"><h2>Findings</h2><div class="big" id="findingcount">—</div><ul id="findings"></ul></div>
   <div class="card"><h2>Forecast</h2><ul id="forecast"><li>waiting for history…</li></ul></div>
@@ -116,6 +117,36 @@ async function loop() {
       `<li>${f.severity === "warning" ? "&#9888;" : "&#8505;"} ${f.title}</li>`).join("") || "<li>none</li>";
   } else {
     txt("findingcount", "unavailable");
+  }
+  if (d("observations")) {
+    const obs = d("observations").observations || [];
+    const canvas = document.getElementById("sparkline");
+    if (canvas && obs.length > 1) {
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      const series = [
+        {key: "cpu", sub: "load_percent", color: "#718cff", label: "CPU"},
+        {key: "memory", sub: "used_percent", color: "#70d59a", label: "MEM"},
+        {key: "disk", sub: "used_percent", color: "#eeb96e", label: "DISK"},
+      ];
+      for (const s of series) {
+        const values = obs.map(o => (o.snapshot && o.snapshot[s.key] && o.snapshot[s.key][s.sub]) || 0);
+        if (values.length < 2) continue;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < values.length; i++) {
+          const x = (i / (values.length - 1)) * w;
+          const y = h - (values[i] / 100) * h;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#778398";
+      ctx.font = "10px system-ui";
+      ctx.fillText("CPU/MEM/DISK trend", 4, 11);
+    }
   }
   const forecastList = document.getElementById("forecast");
   if (d("observations")) {
