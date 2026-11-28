@@ -1,8 +1,8 @@
 import json
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 from nexus.automation.planner import plan_actions
 from nexus.automation.rules import evaluate_rules
@@ -16,21 +16,20 @@ from nexus.services.actions import plan_service_action
 from nexus.services.audit import read_audit_entries
 from nexus.services.backend import ServiceBackend
 from nexus.services.engine import execute_service_action
-from nexus.services.systemd import inspect_services
-
+from nexus.services.systemd import SystemdError, inspect_services
 
 PACMAN_BACKEND = PackageBackend("pacman", "pacman", ("pacman", "-Qu"), ("pacman", "-Syu"))
 SYSTEMD_BACKEND = ServiceBackend("systemd")
 
 
 class NEXUSTests(unittest.TestCase):
-    def snapshot(self, memory=40.0, disk=50.0):
+    def snapshot(self, memory=40.0, disk=50.0, cpu=10.0):
         return SystemSnapshot(
             hostname="test-host",
             platform="Linux",
             kernel="test-kernel",
             python_version="3.13.0",
-            cpu=CpuSnapshot(10.0, 8),
+            cpu=CpuSnapshot(cpu, 8),
             memory=MemorySnapshot(100, 60, memory),
             disk=DiskSnapshot("/", 100, 50, disk),
             network=(NetworkInterface("lo", 100, 100),),
@@ -44,6 +43,11 @@ class NEXUSTests(unittest.TestCase):
         results = run_checks(self.snapshot(disk=90.0))
         disk = next(item for item in results if item.name == "disk")
         self.assertEqual(disk.status, "warn")
+
+    def test_high_cpu_load_warns(self):
+        results = run_checks(self.snapshot(cpu=95.0))
+        cpu = next(item for item in results if item.name == "cpu")
+        self.assertEqual(cpu.status, "warn")
 
     def test_report_is_json(self):
         payload = snapshot_to_json(self.snapshot())
@@ -227,6 +231,19 @@ class NEXUSTests(unittest.TestCase):
         self.assertTrue(result.executed)
         self.assertEqual(result.return_code, 5)
         self.assertEqual(result.stderr, "permission denied\n")
+
+    def test_service_inspection_wraps_missing_systemctl_as_systemd_error(self):
+        def missing_runner(command):
+            raise FileNotFoundError("systemctl not found")
+
+        with self.assertRaises(SystemdError):
+            inspect_services(missing_runner)
+
+    def test_audit_reader_skips_corrupt_lines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            audit_path = Path(directory) / "audit.jsonl"
+            audit_path.write_text('{"timestamp": "t"}\nnot json\n', encoding="utf-8")
+            self.assertEqual(read_audit_entries(audit_path), [])
 
 
 if __name__ == "__main__":

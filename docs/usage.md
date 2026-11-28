@@ -53,6 +53,8 @@ Service-manager detection covers systemd, OpenRC, runit, s6-rc, and dinit when s
 
 If no supported backend is available, NEXUS fails closed for that subsystem instead of guessing a command.
 
+Windows note: read-only telemetry also works on Windows workstations for development and demos (memory, CPU, disk, network interfaces, processes, and Windows services are inspected through the standard library). Mutating operations still require a supported Linux service or package manager and fail closed everywhere else.
+
 ## 3. `nexus diagnose`
 
 Start here when you want an explanation rather than only a snapshot:
@@ -64,7 +66,9 @@ nexus diagnose --json
 
 The pipeline collects evidence, derives deterministic findings, groups related findings into incidents, and produces remediation proposals. It is read-only and does not execute its own proposals.
 
-JSON output includes fields such as `finding_count`, `findings`, `incident_count`, `incidents`, `remediation_steps`, `collection_errors`, and `read_only`.
+When at least three observations exist in `.nexus/observations.jsonl`, `nexus diagnose` also evaluates persistent memory, disk, and CPU trends and reports them as findings, so sustained pressure is distinguished from a single spike.
+
+JSON output includes fields such as `finding_count`, `findings`, `incident_count`, `incidents`, `remediation_steps`, `observations_analyzed`, `collection_errors`, and `read_only`.
 
 ## 4. `nexus status`
 
@@ -82,7 +86,63 @@ nexus doctor
 nexus doctor --json
 ```
 
-Performs non-destructive health checks. Warning conditions produce a non-zero exit status, making the command suitable for shell automation.
+Performs non-destructive health checks covering the platform, Python version, CPU load, memory, disk, and network interfaces. Warning conditions produce a non-zero exit status, making the command suitable for shell automation.
+
+## 5a. `nexus top`
+
+See what is actually consuming CPU and memory right now:
+
+```bash
+nexus top
+nexus top --limit 20
+nexus top --json
+```
+
+The command renders the busiest processes by CPU and by memory using read-only `ps` output. `nexus diagnose` also attaches this evidence automatically whenever findings involve memory or CPU pressure.
+
+## 5b. `nexus watch`
+
+A live, read-only terminal dashboard that keeps refreshing until you press Ctrl+C:
+
+```bash
+nexus watch
+nexus watch --interval 5
+nexus watch --once
+```
+
+Each frame shows the resource meters, health status, findings and incident counts, the busiest processes, failed services, and pending package updates. Subsystem failures appear as visible error lines instead of interrupting the watch. `--once` renders a single frame, which is useful in scripts and health checks.
+
+## 5c. `nexus serve`
+
+Serve a local web console and a machine-readable JSON API on the standard library's `http.server`:
+
+```bash
+nexus serve
+nexus serve --port 8791 --token "$(openssl rand -hex 16)"
+nexus-serve --host 127.0.0.1 --port 8791
+```
+
+Open `http://127.0.0.1:8791` for the embedded dashboard, or integrate against the API:
+
+| Endpoint | Content |
+| --- | --- |
+| `GET /api/status` | current system snapshot |
+| `GET /api/doctor` | health checks and overall status |
+| `GET /api/diagnose` | findings, incidents, remediation steps, process evidence |
+| `GET /api/services` | service inventory and failed units |
+| `GET /api/packages` | detected package manager and pending updates |
+| `GET /api/top?limit=10` | busiest processes by CPU and memory |
+| `GET /api/history?limit=20` | unified service + scheduler audit entries |
+| `GET /api/observations?limit=120` | persisted observations and trend findings |
+| `GET /api/health` | liveness probe with the installed version |
+
+Safety model:
+
+- the server binds to the loopback interface only by default; `--host` exists for deliberate expert exposure;
+- every endpoint is GET-only and maps to the same read-only collectors the CLI uses — the server has no code path that mutates services, packages, or files;
+- POST/PUT/DELETE/PATCH are rejected with 405, unknown paths return JSON 404;
+- an optional `--token` guards every request (query parameter or bearer header) using constant-time comparison;
+- a TTL cache protects the host: bursts of dashboard refreshes trigger at most one collector run per window.
 
 ## 6. Historical observations
 
@@ -94,7 +154,56 @@ nexus-observe --limit 20
 nexus-observe --limit 20 --json
 ```
 
-Observations are stored locally in `.nexus/observations.jsonl`.
+Observations are stored locally in `.nexus/observations.jsonl`. Bound the file size with an atomic, reversible prune:
+
+```bash
+nexus-observe prune --keep 500
+nexus-observe prune --keep 500 --dry-run
+```
+
+Pruning only rewrites the local NEXUS telemetry file; it never reads or changes system state.
+
+### Capacity forecasts
+
+Every observation run also fits least squares trends over the persisted history and reports gated forecasts: when disk or memory usage is credibly trending toward its threshold inside the horizon, NEXUS prints how many days remain and with what fit quality. With no credible trend it says so explicitly instead of guessing.
+
+### Scheduled telemetry and forecast alerts
+
+Close the loop without cron:
+
+```bash
+nexus-scheduler add telemetry --action observe --every 3600
+```
+
+The `observe` action records an observation on schedule and its result message — including the desktop notification — carries the capacity forecast, so a predicted disk exhaustion reaches you as an alert.
+
+### Configurable thresholds
+
+Doctor, trend, and forecast thresholds are documented defaults and can be overridden with TOML:
+
+```toml
+# ~/.config/nexus/config.toml  (or set NEXUS_CONFIG=/path/to/file.toml)
+
+[doctor]
+memory_warn_percent = 90
+disk_warn_percent = 85
+cpu_warn_percent = 90
+
+[trends]
+memory_percent = 90
+disk_percent = 85
+cpu_percent = 80
+observations_required = 3
+
+[forecast]
+disk_percent = 85
+memory_percent = 90
+horizon_days = 90
+min_samples = 5
+min_fit_quality = 0.5
+```
+
+Unknown keys and invalid types are rejected with a clear error instead of being ignored.
 
 Current deterministic trend rules include persistent pressure across the latest three observations: memory at or above 90% produces a warning, disk at or above 85% produces a warning, and CPU at or above 80% produces an informational finding. A single spike is not classified as a persistent anomaly.
 
@@ -152,6 +261,7 @@ Package mutation remains confirmation-gated.
 
 ```bash
 nexus automate
+nexus automate --json
 ```
 
 Automation evaluates known allow-listed rules in dry-run mode. It does not provide arbitrary shell execution, and a proposal is not the same as an executed command.
@@ -161,9 +271,12 @@ Automation evaluates known allow-listed rules in dry-run mode. It does not provi
 ```bash
 nexus history
 nexus history --limit 50
+nexus history --source service
+nexus history --source scheduler
+nexus history --json
 ```
 
-Service actions are recorded in `.nexus/audit.jsonl`; scheduled executions use `.nexus/scheduler-audit.jsonl`.
+`nexus history` merges both audit streams chronologically: service and package actions are recorded in `.nexus/audit.jsonl`, scheduled executions use `.nexus/scheduler-audit.jsonl`. Use `--source` to isolate one stream and `--json` for machine-readable entries.
 
 Audit records are intended to capture requested action, target, risk metadata, execution result, and return code. They complement rather than replace normal Linux logs.
 
@@ -333,8 +446,12 @@ The recorder should correlate capture periods with NEXUS audit and operational t
 
 | Command | Purpose | Mutation |
 | --- | --- | --- |
+| `nexus --version` | report the installed NEXUS version | No |
 | `nexus status` | current system snapshot | No |
 | `nexus doctor` | basic health checks | No |
+| `nexus top` | busiest processes by CPU/memory | No |
+| `nexus watch` | live read-only terminal dashboard | No |
+| `nexus serve` | local read-only web console + JSON API | No |
 | `nexus diagnose` | findings, incidents, remediation proposals | No |
 | `nexus automate` | automation-rule dry run | No |
 | `nexus services` | service inspection | No |
@@ -343,9 +460,10 @@ The recorder should correlate capture periods with NEXUS audit and operational t
 | `nexus packages update --confirm` | execute reviewed package update plan | **Yes** |
 | `nexus service restart X --dry-run` | service action planning | No |
 | `nexus service restart X --confirm` | execute reviewed service action | **Yes** |
-| `nexus history` | audit history | No |
+| `nexus history` | unified service + scheduler audit history | No |
 | `nexus report --output FILE` | write JSON health report | No |
 | `nexus-observe` | persist/analyze observation | No |
+| `nexus-observe prune --keep N` | bound local observation history | local file only |
 | `nexus-scheduler` | recurring allow-listed jobs | Depends on scheduled action |
 | `nexus-gui` | desktop interface | Depends on selected UI action |
 

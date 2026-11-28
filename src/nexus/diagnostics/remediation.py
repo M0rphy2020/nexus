@@ -47,6 +47,38 @@ def build_remediation_plan(findings: list[DiagnosticFinding]) -> list[Remediatio
                 command=f"journalctl -u {unit} -n 50 --no-pager",
                 requires_confirmation=False,
             ))
+        elif finding.id == "disk-capacity-forecast":
+            steps.append(RemediationStep(
+                action="Investigate storage growth before the predicted crossing",
+                reason=finding.evidence,
+                risk="low",
+                command="du -xhd1 / 2>/dev/null | sort -h",
+                requires_confirmation=False,
+            ))
+        elif finding.id == "memory-pressure-trend":
+            steps.append(RemediationStep(
+                action="Inspect memory-heavy processes behind the persistent trend",
+                reason=finding.evidence,
+                risk="low",
+                command="ps -eo pid,comm,%mem,%cpu --sort=-%mem | head",
+                requires_confirmation=False,
+            ))
+        elif finding.id == "disk-pressure-trend":
+            steps.append(RemediationStep(
+                action="Inspect large filesystem consumers behind the persistent trend",
+                reason=finding.evidence,
+                risk="low",
+                command="du -xhd1 / 2>/dev/null | sort -h",
+                requires_confirmation=False,
+            ))
+        elif finding.id == "cpu-load-trend":
+            steps.append(RemediationStep(
+                action="Review sustained CPU workloads behind the persistent trend",
+                reason=finding.evidence,
+                risk="low",
+                command="ps -eo pid,comm,%cpu --sort=-%cpu | head",
+                requires_confirmation=False,
+            ))
         elif finding.id == "package-updates-available":
             steps.append(RemediationStep(
                 action="Review the package update plan",

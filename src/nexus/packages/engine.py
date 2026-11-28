@@ -1,11 +1,10 @@
 """Confirmation-gated execution engine for planned package updates."""
 
-from dataclasses import dataclass
 import subprocess
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 from nexus.packages.actions import PackageUpdateProposal
-
 
 CommandRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 

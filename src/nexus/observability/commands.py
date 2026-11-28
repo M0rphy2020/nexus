@@ -3,9 +3,17 @@ from __future__ import annotations
 import argparse
 import json
 
+from nexus import __version__
+from nexus.config import load_config
 from nexus.observability.anomalies import detect_trends
-from nexus.observability.history import analyze_observations, append_observation, read_observations
-from nexus.sensors.system import collect_snapshot
+from nexus.observability.forecast import build_forecasts, latest_zscore
+from nexus.observability.history import (
+    analyze_observations,
+    append_observation,
+    prune_observations,
+    read_observations,
+)
+from nexus.sensors.system import SensorError, collect_snapshot
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -13,24 +21,82 @@ def build_parser() -> argparse.ArgumentParser:
         prog="nexus-observe",
         description="Record and analyze historical NEXUS system telemetry.",
     )
+    parser.add_argument("--version", action="version", version=f"nexus-observe {__version__}")
+    parser.add_argument(
+        "command",
+        nargs="?",
+        choices=("record", "prune"),
+        default="record",
+        help="record a new observation (default) or prune the local history",
+    )
     parser.add_argument("--limit", type=int, default=20, help="number of recent observations to analyze")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    parser.add_argument("--keep", type=int, default=500, help="keep the newest N observations when pruning")
+    parser.add_argument("--dry-run", action="store_true", help="show what pruning would do without changing the file")
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
+
+    if args.command == "prune":
+        if args.keep < 1:
+            print("Keep count must be at least 1.")
+            return 2
+        kept, removed = prune_observations(keep=args.keep, dry_run=args.dry_run)
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "command": "prune",
+                        "kept": kept,
+                        "removed": removed,
+                        "dry_run": args.dry_run,
+                        "scope": "local-history",
+                    },
+                    indent=2,
+                    sort_keys=True,
+                )
+            )
+        else:
+            action = "would remove" if args.dry_run else "removed"
+            print(f"Observation history: kept {kept}, {action} {removed}.")
+        return 0
+
     if args.limit < 1:
         print("Observation limit must be at least 1.")
         return 2
 
-    snapshot = collect_snapshot()
+    try:
+        snapshot = collect_snapshot()
+    except SensorError as exc:
+        print(f"nexus-observe: {exc}")
+        return 2
     observation = append_observation(snapshot)
     observations = read_observations(limit=args.limit)
     analysis = analyze_observations(observations)
-    trends = detect_trends(observations)
+    config = load_config()
+    trends = detect_trends(observations, thresholds=config.trends)
+    forecasts = build_forecasts(observations, config)
+    zscores: dict[str, float] = {}
+    for metric, group, field in (
+        ("disk_used_percent", "disk", "used_percent"),
+        ("memory_used_percent", "memory", "used_percent"),
+        ("cpu_load_percent", "cpu", "load_percent"),
+    ):
+        values = []
+        for item in observations:
+            try:
+                values.append(float(item.snapshot[group][field]))
+            except (KeyError, TypeError, ValueError):
+                continue
+        score = latest_zscore(values)
+        if score is not None:
+            zscores[metric] = round(score, 2)
     analysis["recorded_at"] = observation.timestamp
     analysis["trend_findings"] = [finding.to_dict() for finding in trends]
+    analysis["forecasts"] = [forecast.to_dict() for forecast in forecasts]
+    analysis["recent_zscores"] = zscores
 
     if args.json:
         print(json.dumps(analysis, indent=2, sort_keys=True))
@@ -69,5 +135,21 @@ def main() -> int:
             print(f"    Recommendation: {finding.recommendation}")
     else:
         print("Trend findings: none")
+
+    print("Capacity forecasts:")
+    for forecast in forecasts:
+        if forecast.days_remaining is not None:
+            print(
+                f"  {forecast.metric}: reaches {forecast.threshold:g}% in about "
+                f"{forecast.days_remaining} day(s) (r²={forecast.r_squared:.2f}, {forecast.samples} observations)"
+            )
+        else:
+            print(f"  {forecast.metric}: no credible trend yet ({forecast.samples} observations)")
+
+    notable = {metric: score for metric, score in zscores.items() if abs(score) >= 3.0}
+    if notable:
+        print("Outlier notice (informational, never a finding):")
+        for metric, score in notable.items():
+            print(f"  {metric}: latest reading is a {score:.1f} sigma deviation from the recent window")
 
     return 0

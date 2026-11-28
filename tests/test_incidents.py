@@ -68,6 +68,26 @@ class IncidentEngineTests(unittest.TestCase):
         self.assertTrue(step.requires_confirmation)
         self.assertEqual(step.command, "pacman -Qu")
 
+    def test_trend_findings_group_into_incidents_and_plan_read_only_steps(self):
+        findings = [
+            DiagnosticFinding(
+                id="memory-pressure-trend",
+                category="resource",
+                severity="warning",
+                title="Memory pressure is persistent",
+                evidence="The last 3 observations were all at or above 90% memory usage.",
+                recommendation="Inspect memory-heavy processes.",
+            ),
+        ]
+        incidents = build_incidents(findings)
+        self.assertEqual(len(incidents), 1)
+        self.assertEqual(incidents[0].findings, ("memory-pressure-trend",))
+        steps = build_remediation_plan(findings)
+        self.assertEqual(len(steps), 1)
+        self.assertEqual(steps[0].risk, "low")
+        self.assertFalse(steps[0].requires_confirmation)
+        self.assertIn("ps -eo pid,comm,%mem", steps[0].command)
+
 
 if __name__ == "__main__":
     unittest.main()

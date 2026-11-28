@@ -6,7 +6,6 @@ from nexus.packages.engine import execute_package_update
 from nexus.packages.pacman import PackageUpdate
 from nexus.platform import PackageBackend
 
-
 PACMAN_BACKEND = PackageBackend("pacman", "pacman", ("pacman", "-Qu"), ("pacman", "-Syu"))
 
 

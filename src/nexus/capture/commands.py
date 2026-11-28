@@ -3,11 +3,13 @@ from __future__ import annotations
 import argparse
 import json
 
+from nexus import __version__
 from nexus.capture.manager import CaptureManager
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="nexus-capture", description="Privacy-first local screen activity capture")
+    parser.add_argument("--version", action="version", version=f"nexus-capture {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("status", help="show the latest capture session")
     sub.add_parser("list", help="list local capture session metadata")

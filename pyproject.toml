@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nexus-linux"
-version = "0.2.0a1"
+version = "0.6.0a1"
 description = "Safety-first Linux system intelligence and automation platform."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -34,6 +34,19 @@ nexus-diagnose = "nexus.diagnostics.commands:main"
 nexus-summary = "nexus.summary_cli:main"
 nexus-plugins = "nexus.plugins.commands:main"
 nexus-capture = "nexus.capture.commands:main"
+nexus-serve = "nexus.server.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+# Professional quality gate: run `python -m ruff check src tests`.
+# E501 is intentionally ignored: the project's diagnostic/format-heavy style
+# uses long lines (CLI help strings, embedded HTML, formatting tables).
+# SIM117 is intentionally ignored: nested `with` blocks read clearer in tests.
+select = ["E", "W", "F", "I", "B", "C4", "UP", "SIM", "N", "RET", "A"]
+ignore = ["E501", "SIM117"]

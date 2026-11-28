@@ -1,9 +1,8 @@
 """Read-only package inspection for pacman-based Linux systems."""
 
-from dataclasses import dataclass
 import subprocess
 from collections.abc import Callable, Sequence
-
+from dataclasses import dataclass
 
 CommandRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 

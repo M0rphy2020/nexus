@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QFrame, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
 
+from nexus.diagnostics.engine import collect_diagnostics
 from nexus.diagnostics.incidents import build_incidents
 from nexus.diagnostics.remediation import build_remediation_plan
 from nexus.sensors.system import collect_snapshot
-from nexus.diagnostics.engine import collect_diagnostics
 
 
 class IncidentCenterPage(QFrame):

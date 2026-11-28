@@ -46,6 +46,7 @@ create_launcher "nexus-diagnose" "nexus.diagnostics.commands"
 create_launcher "nexus-summary" "nexus.summary_cli"
 create_launcher "nexus-plugins" "nexus.plugins.commands"
 create_launcher "nexus-capture" "nexus.capture.commands"
+create_launcher "nexus-serve" "nexus.server.app"
 
 cat <<EOF
 NEXUS installed system-wide.

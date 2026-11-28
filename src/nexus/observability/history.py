@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import json
+import os
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from nexus.core.models import SystemSnapshot
-
 
 DEFAULT_PATH = Path(".nexus/observations.jsonl")
 
@@ -18,9 +18,9 @@ class Observation:
     snapshot: dict[str, Any]
 
     @classmethod
-    def from_snapshot(cls, snapshot: SystemSnapshot) -> "Observation":
+    def from_snapshot(cls, snapshot: SystemSnapshot) -> Observation:
         return cls(
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
             snapshot=snapshot.to_dict(),
         )
 
@@ -44,9 +44,37 @@ def read_observations(path: Path = DEFAULT_PATH, limit: int = 100) -> list[Obser
     for line in path.read_text(encoding="utf-8").splitlines()[-limit:]:
         if not line.strip():
             continue
-        payload = json.loads(line)
-        entries.append(Observation(timestamp=payload["timestamp"], snapshot=payload["snapshot"]))
+        try:
+            payload = json.loads(line)
+            entries.append(Observation(timestamp=payload["timestamp"], snapshot=payload["snapshot"]))
+        except (ValueError, KeyError, TypeError):
+            # Tolerate partially written or corrupt lines instead of losing the whole history.
+            continue
     return entries
+
+
+def prune_observations(path: Path = DEFAULT_PATH, *, keep: int = 500, dry_run: bool = False) -> tuple[int, int]:
+    """Keep only the newest observations; rewrite the file atomically.
+
+    Returns (kept, removed). Pruning only touches local NEXUS history;
+    it never reads or changes system state beyond the telemetry file itself.
+    """
+    if keep < 1:
+        raise ValueError("keep must be at least 1")
+    if not path.exists():
+        return 0, 0
+
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    removed = max(0, len(lines) - keep)
+    if removed == 0 or dry_run:
+        return len(lines) - removed, removed
+
+    kept_lines = lines[-keep:]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text("\n".join(kept_lines) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+    return len(kept_lines), removed
 
 
 def _delta(current: float, previous: float) -> float:

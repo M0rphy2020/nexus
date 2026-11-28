@@ -21,7 +21,7 @@ class PluginManifest:
 class PluginContext:
     """Stable, intentionally small surface exposed to third-party plugins."""
 
-    registry: "PluginRegistry"
+    registry: PluginRegistry
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

@@ -53,6 +53,29 @@ Trend detection currently requires at least three observations and checks persis
 
 These are implementation thresholds for explainable detection, not universal definitions of an unhealthy Linux system.
 
+Trend findings are not locked away in a separate report: `nexus diagnose` and `nexus-diagnose` read the persisted observations and elevate persistent trends into regular diagnostic findings (`memory-pressure-trend`, `disk-pressure-trend`, `cpu-load-trend`). They participate in incident grouping and remediation planning exactly like any other evidence, and diagnostic JSON reports how many observations were analyzed via `observations_analyzed`.
+
+## Capacity forecasting
+
+Beyond persistent-pressure detection, NEXUS fits an ordinary least squares trend over the `(days, value)` points of each capacity metric and predicts when the configured threshold will be crossed:
+
+```text
+slope     = (n·Σxy − Σx·Σy) / (n·Σxx − (Σx)²)      per day
+intercept = (Σy − slope·Σx) / n                    at the first observation
+r²        = (n·Σxy − Σx·Σy)² / ((n·Σxx − (Σx)²)·(n·Σyy − (Σy)²))
+```
+
+A prediction is only reported when it is credible, and every gate is configurable:
+
+- at least `min_samples` observations (default 5);
+- a positive slope (declining or flat usage is never a capacity problem);
+- a fit quality `r² ≥ min_fit_quality` (default 0.5) — noise is not a trend;
+- the crossing falls within `horizon_days` (default 90) — farther out is speculation.
+
+When the gates pass, `nexus diagnose` emits a deterministic `disk-capacity-forecast` finding (for example: "reaches 85% in about 16 days") with read-only remediation guidance. When any gate fails, NEXUS says "no credible trend yet" instead of guessing. A garbage forecast is worse than none.
+
+Latest readings are also scored against the recent window with a z-score. That score is informational evidence only and is deliberately never promoted to a finding, because a single spike is not a persistent condition.
+
 ## Incident model
 
 An incident is a higher-level grouping of related findings.
@@ -164,11 +187,8 @@ This keeps the detection model predictable and prevents an isolated metric spike
 
 The next architectural steps are expected to focus on:
 
-1. integrating diagnostics into the primary `nexus diagnose` command;
-2. exposing incidents in the desktop Operations Center;
-3. adding historical visualization;
-4. correlating service, package, network, and resource evidence more deeply;
-5. connecting approved remediation plans to the existing confirmation-gated action engines;
-6. expanding audit history so an incident can be traced from first observation to final action result.
+1. correlating service, package, network, and resource evidence more deeply;
+2. connecting approved remediation plans to the existing confirmation-gated action engines;
+3. expanding audit history so an incident can be traced from first observation to final action result.
 
 The project should remain deterministic and explainable before introducing more complex automated decision-making.

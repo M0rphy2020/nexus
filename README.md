@@ -70,9 +70,11 @@ Along the way, the project became a hands-on implementation of several real engi
 - deterministic diagnostics
 - structured findings and incident modeling
 - explainable remediation planning
+- gated statistical capacity forecasting (least squares trends, r² quality gates, horizon limits)
 - confirmation-gated system mutations
 - audit logging
 - scheduled automation
+- TOML-configurable thresholds
 - desktop GUI design
 - plugin architecture and capability registries
 - cross-distribution capability detection
@@ -88,17 +90,20 @@ The result is intentionally personal, local-first, and inspectable. There is no 
 | Need | Command / Surface | What you get |
 | --- | --- | --- |
 | Inspect the machine | `nexus status` | CPU, memory, disk, network snapshot |
-| Run health checks | `nexus doctor` | Non-destructive health findings |
+| Find the resource hogs | `nexus top` | Busiest processes by CPU and memory, read-only |
+| Watch the machine live | `nexus watch` | Refreshing read-only terminal dashboard |
+| Open a local web console | `nexus serve` | Read-only browser dashboard + JSON API on loopback |
+| Run health checks | `nexus doctor` | Non-destructive CPU, memory, disk, network health checks |
 | Export health data | `nexus report` | Structured JSON report |
-| Diagnose problems | `nexus diagnose` | Findings → incidents → remediation proposals |
-| Track system history | `nexus-observe` | Persisted observations and trend detection |
+| Diagnose problems | `nexus diagnose` | Findings → incidents → remediation proposals (current + persisted trend evidence + live process evidence + capacity forecasts) |
+| Track system history | `nexus-observe` | Persisted observations, trend detection, capacity forecasts, and history pruning |
 | Inspect services | `nexus services` | Native service-manager state |
 | Inspect packages | `nexus packages` | Native package-manager update information |
 | Plan package changes | `nexus packages update` | Confirmation-gated update proposals |
 | Control a service | `nexus service start/stop/restart` | Named, confirmed, auditable actions |
-| Review operations | `nexus history` | Audit history |
+| Review operations | `nexus history` | Unified service + scheduler audit history |
 | Automate safely | `nexus automate` | Allow-listed dry-run automation |
-| Schedule jobs | `nexus-scheduler` | Controlled recurring jobs |
+| Schedule jobs | `nexus-scheduler` | Controlled recurring jobs with failure isolation |
 | Use a desktop interface | `nexus-gui` | GUI operations, incidents and telemetry |
 | Extend the platform | `nexus-plugins` | Versioned plugin API and capability registry |
 | Inspect capture state | `nexus-capture` | Privacy-first local capture lifecycle |
@@ -229,6 +234,8 @@ Disk pressure     ────────╮
 
 This distinction matters: a single high reading and a sustained resource problem are not the same diagnostic signal.
 
+Since 0.3.0, `nexus diagnose` folds these persisted trends directly into its findings, so persistent pressure surfaces as a first-class diagnosis instead of remaining a separate view.
+
 ---
 
 ## Cross-distribution Linux support
@@ -315,13 +322,16 @@ The architecture also exposes extension points through the plugin system and con
 NEXUS is intentionally built with boring, inspectable primitives where they make sense:
 
 - Python 3.11+
-- `unittest` test suite
+- `unittest` test suite (150+ tests)
 - injectable system command runners for deterministic tests
 - structured dataclasses/models for findings and incidents
 - JSON and JSON Lines for machine-readable output and audit records
+- a local read-only web console and JSON API built on the standard library's `http.server`
 - native Linux package/service capability detection
+- read-only Windows telemetry (ctypes, `tasklist`, `sc.exe`) so the platform can be developed and demoed on workstations
 - PySide6 for the desktop UI
-- GitHub Actions CI across Python 3.11, 3.12 and 3.13
+- GitHub Actions CI across Python 3.11, 3.12 and 3.13 plus a ruff lint job
+- ruff-enforced lint policy declared in `pyproject.toml`
 - system-wide installation using the host Python, without requiring pipx
 
 The project favors small explicit boundaries over a large framework abstraction.

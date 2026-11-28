@@ -5,26 +5,54 @@ import json
 import time
 from pathlib import Path
 
+from nexus import __version__
+from nexus.config import load_config
 from nexus.doctor import overall_status, run_checks
-from nexus.packages.pacman import inspect_updates
+from nexus.observability.forecast import build_forecasts
+from nexus.observability.history import append_observation, read_observations
+from nexus.packages.generic import inspect_updates
 from nexus.scheduler.audit import read_entries
 from nexus.scheduler.engine import Scheduler
 from nexus.scheduler.install import DEFAULT_UNIT_PATH, enable_user_service, install_user_service
 from nexus.scheduler.models import ScheduledJob
-from nexus.scheduler.store import ScheduleStore
-from nexus.sensors.system import collect_snapshot
+from nexus.scheduler.store import ScheduleStore, ScheduleStoreError
+from nexus.sensors.system import SensorError, collect_snapshot
 
 DEFAULT_STORE = Path(".nexus/schedules.json")
-ALLOWED_ACTIONS = ("doctor", "packages")
+ALLOWED_ACTIONS = ("doctor", "packages", "observe")
 
 
 def _run_action(action: str) -> tuple[bool, str]:
     if action == "doctor":
-        status = overall_status(run_checks(collect_snapshot()))
+        try:
+            status = overall_status(run_checks(collect_snapshot()))
+        except SensorError as exc:
+            return False, f"Health check unavailable: {exc}"
         return status == "healthy", f"System health: {status}"
     if action == "packages":
-        updates = inspect_updates()
+        try:
+            updates = inspect_updates()
+        except (OSError, RuntimeError) as exc:
+            return False, f"Package inspection failed: {exc}"
         return True, f"Package inspection: {len(updates)} update(s) available"
+    if action == "observe":
+        try:
+            observation = append_observation(collect_snapshot())
+        except SensorError as exc:
+            return False, f"Observation unavailable: {exc}"
+        forecasts = build_forecasts(read_observations(), load_config())
+        alarming = [
+            forecast
+            for forecast in forecasts
+            if forecast.days_remaining is not None
+        ]
+        if alarming:
+            summary = ", ".join(
+                f"{forecast.metric} reaches {forecast.threshold:g}% in ~{forecast.days_remaining}d"
+                for forecast in alarming
+            )
+            return True, f"Observed at {observation.timestamp}; forecast: {summary}"
+        return True, f"Observed at {observation.timestamp}; no credible capacity trend yet"
     return False, f"Unknown scheduled action: {action}"
 
 
@@ -33,6 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="nexus-scheduler",
         description="NEXUS recurring task scheduler",
     )
+    parser.add_argument("--version", action="version", version=f"nexus-scheduler {__version__}")
     parser.add_argument("--store", type=Path, default=DEFAULT_STORE)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -41,7 +70,6 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--action", choices=ALLOWED_ACTIONS, required=True)
     add.add_argument("--every", type=int, required=True, metavar="SECONDS")
     add.add_argument("--no-notify", action="store_true")
-
     list_cmd = sub.add_parser("list", help="list configured jobs")
     list_cmd.add_argument("--json", action="store_true", help="emit machine-readable JSON")
 
@@ -111,6 +139,14 @@ def _install_service(enable: bool) -> int:
 
 def main() -> int:
     args = build_parser().parse_args()
+    try:
+        return _run(args)
+    except ScheduleStoreError as exc:
+        print(f"nexus-scheduler: {exc}")
+        return 1
+
+
+def _run(args: argparse.Namespace) -> int:
     store = ScheduleStore(args.store)
 
     if args.command == "add":
@@ -151,7 +187,10 @@ def main() -> int:
         print("NEXUS scheduler daemon started. Press Ctrl+C to stop.")
         try:
             while True:
-                scheduler.run_due()
+                try:
+                    scheduler.run_due()
+                except Exception as exc:  # daemon boundary: keep the loop alive and visible
+                    print(f"nexus-scheduler: run failed: {exc}")
                 time.sleep(5)
         except KeyboardInterrupt:
             print("NEXUS scheduler daemon stopped.")

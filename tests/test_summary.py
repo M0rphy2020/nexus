@@ -2,9 +2,10 @@ import unittest
 from unittest.mock import patch
 
 from nexus.core.models import CpuSnapshot, DiskSnapshot, MemorySnapshot, NetworkInterface, SystemSnapshot
-from nexus.packages.pacman import PackageUpdate
+from nexus.packages.pacman import PackageManagerError, PackageUpdate
 from nexus.scheduler.models import ScheduledJob
-from nexus.services.systemd import ServiceSnapshot
+from nexus.scheduler.store import ScheduleStoreError
+from nexus.services.systemd import ServiceSnapshot, SystemdError
 from nexus.summary import collect_summary, format_summary
 
 
@@ -37,7 +38,37 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(payload["services"]["failed"], 1)
         self.assertEqual(payload["packages"]["updates"], 1)
         self.assertEqual(payload["scheduler"]["jobs"], 1)
+        self.assertEqual(payload["notes"], [])
         self.assertTrue(payload["read_only"])
+
+    def test_summary_survives_unavailable_subsystems(self):
+        with patch("nexus.summary.collect_snapshot", return_value=self.snapshot()), \
+             patch("nexus.summary.run_checks", return_value=[]), \
+             patch("nexus.summary.overall_status", return_value="healthy"), \
+             patch("nexus.summary.inspect_services", side_effect=SystemdError("systemctl unavailable")), \
+             patch("nexus.summary.inspect_updates", side_effect=PackageManagerError("backend missing")), \
+             patch("nexus.summary.ScheduleStore.load", return_value=[]):
+            payload = collect_summary()
+
+        self.assertEqual(payload["services"]["count"], 0)
+        self.assertEqual(payload["packages"]["updates"], 0)
+        self.assertEqual(len(payload["notes"]), 2)
+        self.assertTrue(any("service inspection unavailable" in note for note in payload["notes"]))
+        self.assertTrue(any("package inspection unavailable" in note for note in payload["notes"]))
+        rendered = format_summary(payload)
+        self.assertIn("Note: service inspection unavailable", rendered)
+
+    def test_summary_survives_corrupt_schedule_store(self):
+        with patch("nexus.summary.collect_snapshot", return_value=self.snapshot()), \
+             patch("nexus.summary.run_checks", return_value=[]), \
+             patch("nexus.summary.overall_status", return_value="healthy"), \
+             patch("nexus.summary.inspect_services", return_value=[]), \
+             patch("nexus.summary.inspect_updates", return_value=[]), \
+             patch("nexus.summary.ScheduleStore.load", side_effect=ScheduleStoreError("schedules file is unreadable")):
+            payload = collect_summary()
+
+        self.assertEqual(payload["scheduler"]["jobs"], 0)
+        self.assertTrue(any("scheduler state unavailable" in note for note in payload["notes"]))
 
     def test_summary_format_mentions_actionable_findings(self):
         payload = {

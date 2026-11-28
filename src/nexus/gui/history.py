@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QPainter, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
 from nexus.observability.history import Observation, read_observations
 
@@ -44,7 +44,7 @@ class HistoryChart(QWidget):
                 x = rect.left() + (width * point_index / max(1, len(values) - 1))
                 y = rect.bottom() - (rect.height() * min(maximum, max(0.0, value)) / maximum)
                 points.append(QPointF(x, y))
-            for first, second in zip(points, points[1:]):
+            for first, second in zip(points, points[1:], strict=False):
                 painter.drawLine(first, second)
             painter.drawText(rect.left() + index * 95, rect.bottom() + 25, f"— {name}")
 

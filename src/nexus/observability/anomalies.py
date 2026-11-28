@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from typing import Any
 
+from nexus.config import DEFAULT_CONFIG, TrendThresholds
 from nexus.observability.history import Observation
 
 
@@ -18,42 +19,47 @@ class TrendFinding:
         return asdict(self)
 
 
-def detect_trends(observations: list[Observation]) -> list[TrendFinding]:
+def detect_trends(
+    observations: list[Observation],
+    *,
+    thresholds: TrendThresholds | None = None,
+) -> list[TrendFinding]:
     """Detect sustained resource pressure using explicit, explainable thresholds."""
-    if len(observations) < 3:
+    config = thresholds or DEFAULT_CONFIG.trends
+    if len(observations) < config.observations_required:
         return []
 
     findings: list[TrendFinding] = []
-    recent = observations[-3:]
+    recent = observations[-config.observations_required :]
 
     memory = [item.snapshot["memory"]["used_percent"] for item in recent]
     disk = [item.snapshot["disk"]["used_percent"] for item in recent]
     cpu = [item.snapshot["cpu"]["load_percent"] for item in recent]
 
-    if all(value >= 90.0 for value in memory):
+    if all(value >= config.memory_percent for value in memory):
         findings.append(TrendFinding(
             metric="memory_used_percent",
             severity="warning",
             title="Memory pressure is persistent",
-            evidence=f"The last {len(memory)} observations were all at or above 90% memory usage.",
+            evidence=f"The last {len(memory)} observations were all at or above {config.memory_percent:g}% memory usage.",
             recommendation="Inspect memory-heavy processes and workload growth before adding more load.",
         ))
 
-    if all(value >= 85.0 for value in disk):
+    if all(value >= config.disk_percent for value in disk):
         findings.append(TrendFinding(
             metric="disk_used_percent",
             severity="warning",
             title="Disk usage is persistently high",
-            evidence=f"The last {len(disk)} observations were all at or above 85% root filesystem usage.",
+            evidence=f"The last {len(disk)} observations were all at or above {config.disk_percent:g}% root filesystem usage.",
             recommendation="Review large files, caches, logs, and package artifacts before storage becomes constrained.",
         ))
 
-    if all(value >= 80.0 for value in cpu):
+    if all(value >= config.cpu_percent for value in cpu):
         findings.append(TrendFinding(
             metric="cpu_load_percent",
             severity="info",
             title="CPU load remains elevated",
-            evidence=f"The last {len(cpu)} observations were all at or above 80% CPU load.",
+            evidence=f"The last {len(cpu)} observations were all at or above {config.cpu_percent:g}% CPU load.",
             recommendation="Identify sustained CPU-heavy workloads and verify whether the load is expected.",
         ))
 

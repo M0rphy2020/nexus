@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,12 +18,14 @@ class LinuxCompatibilityTests(unittest.TestCase):
             "Kali": 'ID=kali\nID_LIKE=debian\nNAME="Kali GNU/Linux"\nVERSION_ID="2026.2"\n',
             "Parrot": 'ID=parrot\nID_LIKE=debian\nNAME="Parrot OS"\nVERSION_ID="7"\n',
         }
-        for name, content in samples.items():
-            with self.subTest(distribution=name), tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as handle:
-                handle.write(content)
-                handle.flush()
-                detected = detect_distribution(Path(handle.name))
-            self.assertNotEqual(detected.id, "unknown")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, content in samples.items():
+                with self.subTest(distribution=name):
+                    release_path = root / "os-release"
+                    release_path.write_text(content, encoding="utf-8")
+                    detected = detect_distribution(release_path)
+                    self.assertNotEqual(detected.id, "unknown")
 
     def test_package_backend_prefers_distro_family(self) -> None:
         cases = {

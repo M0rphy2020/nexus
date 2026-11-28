@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 import json
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-
 
 DEFAULT_AUDIT_PATH = Path(".nexus/scheduler-audit.jsonl")
 
@@ -25,7 +24,7 @@ def write_entry(entry: SchedulerAuditEntry, path: Path = DEFAULT_AUDIT_PATH) -> 
 
 
 def new_entry(*, job: str, action: str, success: bool, message: str, timestamp: datetime | None = None) -> SchedulerAuditEntry:
-    current = timestamp or datetime.now(timezone.utc)
+    current = timestamp or datetime.now(UTC)
     return SchedulerAuditEntry(
         timestamp=current.isoformat(),
         job=job,
@@ -44,5 +43,9 @@ def read_entries(path: Path = DEFAULT_AUDIT_PATH, *, limit: int = 20) -> list[Sc
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             if line.strip():
-                entries.append(SchedulerAuditEntry(**json.loads(line)))
+                try:
+                    entries.append(SchedulerAuditEntry(**json.loads(line)))
+                except (ValueError, TypeError):
+                    # Tolerate partially written or corrupt lines instead of losing the audit history.
+                    continue
     return entries[-limit:]

@@ -3,7 +3,6 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Callable
 
-
 Runner = Callable[[tuple[str, ...]], subprocess.CompletedProcess[str]]
 
 

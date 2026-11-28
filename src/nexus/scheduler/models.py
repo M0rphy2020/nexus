@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 
 @dataclass(frozen=True)
@@ -26,12 +26,12 @@ class ScheduledJob:
             return False
         if self.last_run is None:
             return True
-        current = now or datetime.now(timezone.utc)
+        current = now or datetime.now(UTC)
         previous = datetime.fromisoformat(self.last_run)
         return current >= previous + timedelta(seconds=self.interval_seconds)
 
-    def mark_run(self, when: datetime | None = None) -> "ScheduledJob":
-        current = when or datetime.now(timezone.utc)
+    def mark_run(self, when: datetime | None = None) -> ScheduledJob:
+        current = when or datetime.now(UTC)
         return ScheduledJob(
             name=self.name,
             action=self.action,
@@ -45,7 +45,7 @@ class ScheduledJob:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, payload: dict) -> "ScheduledJob":
+    def from_dict(cls, payload: dict) -> ScheduledJob:
         return cls(
             name=str(payload["name"]),
             action=str(payload["action"]),

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 import json
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -91,7 +92,7 @@ class AutomationPlatform:
     ) -> ExecutionResult:
         spec = self.registry.get(action_id)
         decision = self.policy.decide(spec, confirmed=confirmed, dry_run=dry_run)
-        timestamp = datetime.now(timezone.utc).isoformat()
+        timestamp = datetime.now(UTC).isoformat()
         if not decision.allowed:
             result = ExecutionResult(action_id, False, "blocked", decision.reason, timestamp)
         elif dry_run:

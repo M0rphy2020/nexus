@@ -1,12 +1,13 @@
-from dataclasses import dataclass
 import subprocess
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
+from nexus.services.backend import ServiceInspectionError
 
 CommandRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
 
-class SystemdError(RuntimeError):
+class SystemdError(ServiceInspectionError):
     """Raised when systemd inspection cannot be completed safely."""
 
 
@@ -28,7 +29,16 @@ def _run_systemctl(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
         check=False,
         capture_output=True,
         text=True,
+        timeout=30,
     )
+
+
+def _safe_runner(runner: CommandRunner, command: Sequence[str], operation: str) -> subprocess.CompletedProcess[str]:
+    """Run systemctl without executing it; wrap launch failures as SystemdError."""
+    try:
+        return runner(command)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SystemdError(f"unable to run {operation}: {exc}") from exc
 
 
 def _parse_units(output: str) -> dict[str, ServiceSnapshot]:
@@ -87,12 +97,12 @@ def inspect_services(
         "--no-pager",
     )
 
-    units_result = runner(units_command)
+    units_result = _safe_runner(runner, units_command, "systemctl list-units")
     if units_result.returncode != 0:
         detail = (units_result.stderr or "systemctl list-units failed").strip()
         raise SystemdError(detail)
 
-    enabled_result = runner(unit_files_command)
+    enabled_result = _safe_runner(runner, unit_files_command, "systemctl list-unit-files")
     if enabled_result.returncode != 0:
         detail = (enabled_result.stderr or "systemctl list-unit-files failed").strip()
         raise SystemdError(detail)

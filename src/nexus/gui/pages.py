@@ -17,14 +17,13 @@ from PySide6.QtWidgets import (
 from nexus.doctor import overall_status, run_checks
 from nexus.packages.actions import plan_package_updates
 from nexus.packages.engine import execute_package_update
-from nexus.packages.pacman import inspect_updates
+from nexus.packages.generic import inspect_updates
 from nexus.scheduler.audit import read_entries
 from nexus.scheduler.store import ScheduleStore
 from nexus.sensors.system import collect_snapshot
 from nexus.services.actions import plan_service_action
 from nexus.services.engine import execute_service_action
-from nexus.services.systemd import inspect_services
-
+from nexus.services.inspection import inspect_services
 
 Loader = Callable[[], str]
 

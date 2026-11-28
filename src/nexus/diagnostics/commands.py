@@ -1,10 +1,14 @@
 import argparse
 import json
 
-from nexus.diagnostics.engine import collect_diagnostics
+from nexus import __version__
+from nexus.config import load_config
+from nexus.diagnostics.engine import collect_diagnostics, requires_process_evidence
 from nexus.diagnostics.incidents import build_incidents
 from nexus.diagnostics.remediation import build_remediation_plan
-from nexus.sensors.system import collect_snapshot
+from nexus.observability.history import read_observations
+from nexus.sensors.processes import collect_processes, format_percent, top_by_memory
+from nexus.sensors.system import SensorError, collect_snapshot
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -12,14 +16,35 @@ def build_parser() -> argparse.ArgumentParser:
         prog="nexus-diagnose",
         description="Analyze current Linux health signals without changing the system",
     )
+    parser.add_argument("--version", action="version", version=f"nexus-diagnose {__version__}")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
+    try:
+        return _run(args)
+    except SensorError as exc:
+        print(f"nexus-diagnose: {exc}")
+        return 2
+
+
+def _run(args: argparse.Namespace) -> int:
     snapshot = collect_snapshot()
-    findings, errors = collect_diagnostics(snapshot)
+    observations = read_observations()
+    config = load_config()
+    findings, errors = collect_diagnostics(snapshot, observations, config)
+    cpu_samples = []
+    memory_samples = []
+    if requires_process_evidence(findings):
+        try:
+            samples = collect_processes()
+        except (OSError, RuntimeError) as exc:
+            errors.append(f"process inspection unavailable: {exc}")
+        else:
+            cpu_samples = samples[:5]
+            memory_samples = top_by_memory(samples, 5)
     incidents = build_incidents(findings)
     remediation = build_remediation_plan(findings)
 
@@ -30,12 +55,19 @@ def main() -> int:
             "incident_count": len(incidents),
             "incidents": [incident.to_dict() for incident in incidents],
             "remediation_steps": [step.to_dict() for step in remediation],
+            "observations_analyzed": len(observations),
+            "process_evidence": {
+                "by_cpu": [sample.to_dict() for sample in cpu_samples],
+                "by_memory": [sample.to_dict() for sample in memory_samples],
+            },
             "collection_errors": errors,
             "read_only": True,
         }, indent=2, sort_keys=True))
         return 0
 
     print("NEXUS diagnostics (read-only)")
+    if observations:
+        print(f"Historical evidence: {len(observations)} persisted observation(s) analyzed for persistent pressure.")
     if not findings:
         print("No actionable findings detected from the available health signals.")
     else:
@@ -46,6 +78,14 @@ def main() -> int:
             print(f"  Evidence:       {finding.evidence}")
             print(f"  Recommendation: {finding.recommendation}")
             print(f"  Confirmation:   {confirmation}")
+
+    if cpu_samples or memory_samples:
+        print()
+        print("Top processes right now (read-only evidence):")
+        for sample in cpu_samples:
+            print(f"  [cpu]  {sample.pid:>7}  {sample.command}  {format_percent(sample.cpu_percent)} CPU / {sample.memory_percent:.1f}% MEM")
+        for sample in memory_samples:
+            print(f"  [mem]  {sample.pid:>7}  {sample.command}  {sample.memory_percent:.1f}% MEM / {format_percent(sample.cpu_percent)} CPU")
 
     print()
     print(f"Incidents: {len(incidents)}")

@@ -5,9 +5,8 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Callable, Sequence
 
-from nexus.packages.pacman import PackageUpdate
+from nexus.packages.pacman import PackageManagerError, PackageUpdate
 from nexus.platform import PackageBackend, detect_package_backend
-
 
 CommandRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
@@ -24,9 +23,14 @@ def inspect_updates(
     active = backend or detect_package_backend()
     if active is None:
         return []
-    result = (runner or _runner)(active.inspect_command)
+    try:
+        result = (runner or _runner)(active.inspect_command)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise PackageManagerError(f"unable to run {active.executable}: {exc}") from exc
     if result.returncode not in {0, 1, 100}:
-        return []
+        raise PackageManagerError(
+            f"{active.executable} returned an unexpected exit code: {result.returncode}"
+        )
     return _parse(active.name, result.stdout)
 
 
@@ -61,15 +65,27 @@ def _parse(manager: str, output: str) -> list[PackageUpdate]:
             continue
 
         if manager in {"dnf", "yum"}:
+            # dnf/yum check-update rows use the shared "list" layout:
+            # package.arch  available-version  repository
+            # The installed version is not part of this output.
+            if line == "Obsoleting Packages":
+                break
             parts = line.split()
-            if len(parts) >= 4 and "." in parts[0]:
-                updates.append(PackageUpdate(parts[0], parts[1], parts[2], parts[-1]))
+            if len(parts) == 3 and "." in parts[0]:
+                updates.append(PackageUpdate(parts[0], "", parts[1], parts[2]))
             continue
 
         if manager == "zypper":
+            # zypper list-updates table columns:
+            # S | Repository | Name | Current Version | Available Version | Arch
             parts = [part.strip() for part in line.split("|")]
-            if len(parts) >= 5 and parts[0].isdigit():
-                updates.append(PackageUpdate(parts[1], parts[2], parts[3], "zypper"))
+            if (
+                len(parts) >= 5
+                and parts[0]
+                and parts[0] != "S"
+                and not parts[0].startswith("-")
+            ):
+                updates.append(PackageUpdate(parts[2], parts[3], parts[4], parts[1]))
             continue
 
         if manager == "eopkg":

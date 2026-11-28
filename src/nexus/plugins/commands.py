@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import argparse
 
+from nexus import __version__
 from nexus.plugins.api import load_plugins
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Inspect installed NEXUS plugins")
+    parser.add_argument("--version", action="version", version=f"nexus-plugins {__version__}")
     parser.add_argument("--json", action="store_true", help="emit machine-readable plugin metadata")
     args = parser.parse_args(argv)
     registry, manifests = load_plugins()

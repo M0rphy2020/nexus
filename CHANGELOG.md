@@ -2,6 +2,98 @@
 
 All notable changes to NEXUS are documented here.
 
+## [Unreleased] - 2026-11-28
+
+### Added — predictive intelligence
+
+- Added statistical capacity forecasting over persisted observations (`nexus/observability/forecast.py`): an ordinary least squares trend fit over `(days, value)` points with explicit credibility gates — minimum sample count, positive slope, fit quality (r²) above the configured minimum, and a threshold crossing inside the configured horizon. A forecast that cannot be trusted is not reported.
+- `nexus diagnose` and `nexus-diagnose` now emit a `disk-capacity-forecast` diagnostic finding when the fitted disk trend credibly crosses the configured threshold, with matching read-only remediation guidance.
+- `nexus-observe` now prints (and returns in JSON) gated capacity forecasts and informational z-scores for the latest readings. A spike is explicitly informational and never becomes a finding.
+- Added a TOML configuration layer (`nexus/config.py`): doctor, trend, and forecast thresholds are documented defaults that can be overridden via an explicit path, the `NEXUS_CONFIG` environment variable, or `~/.config/nexus/config.toml`. Unknown keys and invalid value types are rejected loudly.
+- Added the `observe` scheduler action: `nexus-scheduler add telemetry --action observe --every 3600` now records observations on a schedule and the job message — including desktop notifications — carries the capacity forecast, closing the telemetry → forecast → alert loop with zero new infrastructure.
+- The web console gained a Forecast card fed by `/api/observations`, and `nexus watch` shows a FORECAST line when a credible crossing exists.
+
+### Safety
+
+- Forecasting reads persisted observations and never mutates anything; the predicted crossing is evidence, not permission.
+- The credibility gates (samples, slope, r², horizon) are documented and configurable precisely so the platform does not cry wolf.
+- All existing confirmation gates, dry-run behavior, and audit boundaries are unchanged.
+
+## [0.5.0a1] - 2026-11-28
+
+### Added
+
+- Added `nexus serve` and the `nexus-serve` entry point: a local, read-only web console and JSON API built entirely on the standard library's `http.server`. The embedded single-file dashboard (no external assets, no CDN, no network egress) shows live status, health checks, findings, top processes, services, packages, and audit history, and it doubles as a machine-readable integration surface: `/api/status`, `/api/doctor`, `/api/diagnose`, `/api/services`, `/api/packages`, `/api/top`, `/api/history`, `/api/observations`, and `/api/health`.
+- Added `nexus watch`: a live, read-only ANSI terminal dashboard with `--interval` and a scriptable `--once` frame mode. Every subsystem failure degrades into a visible error line instead of stopping the watch.
+- Added a unified audit-history module (`nexus.history`) shared by the CLI, the scheduler, and the server, so all surfaces merge service-action and scheduler audit streams identically.
+- Added a ruff quality gate: a pinned lint configuration in `pyproject.toml` (E, W, F, I, B, C4, UP, SIM, N, RET, A; long-line style deliberately exempted) plus a dedicated CI lint job. The repository passes it cleanly.
+- The web console degrades per section: when an individual collector fails, that card shows an explicit unavailable state and the header counts section errors instead of blanking the whole page.
+- Windows read-only telemetry support: memory via `GlobalMemoryStatusEx`, CPU utilization via `GetSystemTimes` sampling, disk via the system drive, interface counters via `GetIfTable`, processes via `tasklist` (per-process CPU is reported as `n/a` and samples are ranked by memory), and services via `sc.exe` — all through the Python standard library. Mutations remain Linux-only and fail closed; the doctor platform check accepts Linux and Windows telemetry hosts.
+
+### Fixed
+
+- `nexus service <action>` now reports a missing service-manager backend as a clean one-line error instead of an unhandled traceback.
+
+### Server safety model
+
+- The server binds to the loopback interface only by default; `--host` exists for deliberate expert exposure.
+- Every endpoint is GET-only and routes to the exact same read-only collectors the CLI uses; the server has no code path that mutates services, packages, or files.
+- POST, PUT, DELETE, and PATCH are rejected with 405 before routing; unknown paths return JSON 404.
+- An optional `--token` guards every request (query parameter or bearer header) with constant-time comparison.
+- A TTL cache (minimum one second) protects the host from refresh storms: bursts of dashboard polls trigger at most one collector run per window, and collection happens under a lock.
+
+## [0.4.0a1] - 2026-11-28
+
+### Added
+
+- Added `nexus top`: a read-only process-table view (`ps`) with the busiest processes by CPU and by memory, text and `--json` output, and a `--limit` option. It needs no Linux telemetry beyond `ps`, so it also works inside WSL-like environments.
+- `nexus diagnose` and `nexus-diagnose` now attach live process-table evidence (`process_evidence`) automatically when findings concern memory or CPU pressure, so the likely offenders are printed alongside the finding instead of only being proposed as a shell command.
+- `nexus history` is now a unified audit view across service actions and scheduled executions, with `--json`, `--source service|scheduler|all`, and chronological merging.
+- Added `nexus-observe prune --keep N [--dry-run]` to bound the size of the local observation history with an atomic rewrite.
+- Every CLI entry point now supports `--version` (`nexus`, `nexus-scheduler`, `nexus-observe`, `nexus-diagnose`, `nexus-summary`, `nexus-plugins`, `nexus-capture`).
+
+### Reliability
+
+- All JSONL readers (observations, service audit, scheduler audit, capture sessions) now tolerate partially written or corrupt lines instead of losing the entire history.
+- `ScheduleStore` now writes schedules atomically (temporary file + rename), reports unreadable schedule files through a clear `ScheduleStoreError` instead of a traceback, and skips single malformed job entries without disabling the remaining schedule.
+- The scheduler engine isolates job failures: one job that raises no longer stops the remaining jobs, its failure is audited like any other result, and the daemon loop keeps running through per-iteration errors.
+- `nexus-summary` degrades gracefully when scheduler state is unreadable and reports it as a note.
+- The systemd inspection runner now uses a 30-second timeout so a hung `systemctl` cannot block NEXUS indefinitely.
+
+### Safety
+
+- `nexus top` and the new diagnose evidence are strictly read-only `ps` output; no process is signaled or changed.
+- `nexus-observe prune` only rewrites the local NEXUS telemetry file; it never touches system state.
+- Job failure isolation records the failure in the same audit trail as successes; failures are visible, not silent.
+- Existing confirmation gates, dry-run behavior, and audit boundaries are unchanged.
+
+## [0.3.0a1] - 2026-11-28
+
+### Added
+
+- `nexus doctor` now performs an explicit CPU-load health check alongside the platform, Python, memory, disk, and network checks.
+- `nexus diagnose` and `nexus-diagnose` now incorporate persisted observation history: persistent memory, disk, and CPU trends become first-class diagnostic findings (`memory-pressure-trend`, `disk-pressure-trend`, `cpu-load-trend`) with matching read-only remediation proposals and incident grouping.
+- Diagnostic JSON output now reports `observations_analyzed` so consumers can see how much historical evidence was used.
+- `nexus automate` gained `--json` for machine-readable rule and proposal output.
+- `nexus packages` inspection now uses the detected native package backend (pacman, apt, dnf/yum, zypper, and others) instead of assuming pacman, and reports the detected manager in text and JSON output.
+- `nexus-summary` and scheduled `packages` jobs now use the detected package backend and degrade gracefully with explicit notes when a subsystem is unavailable.
+- Unsupported platforms now fail with a clear, actionable message instead of a raw traceback when Linux telemetry sources are missing (`SensorError` boundary in `collect_snapshot` and every CLI entry point).
+
+### Fixed
+
+- The portable dnf/yum update parser never matched real `check-update` output; it now parses the actual three-column layout (package.arch, available version, repository) and stops at the "Obsoleting Packages" section.
+- The zypper update parser required a numeric status column that never occurs in real `zypper list-updates` tables and misread the remaining columns; it now follows the documented `S | Repository | Name | Current Version | Available Version | Arch` layout.
+- Unexpected package-manager exit codes now raise an explicit error instead of being silently interpreted as "no updates".
+- Service inspection now wraps a missing or unlaunchable `systemctl` as a clean `SystemdError` (text and JSON) instead of a raw traceback.
+- Package version metadata now matches `pyproject.toml` (0.3.0a1) across the package and the GUI.
+
+### Safety
+
+- Trend-aware diagnosis is evidence-only: diagnose commands read persisted observations and never write them.
+- All diagnosis output remains read-only; trend remediation proposals are planning-only and never execute commands.
+- Subsystem failures remain visible as collection errors or summary notes instead of being treated as healthy state.
+- Existing confirmation gates, dry-run behavior, and audit boundaries are unchanged.
+
 ## [Unreleased] - 2026-09-17
 
 ### Project status

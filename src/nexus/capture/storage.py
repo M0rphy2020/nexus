@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from nexus.capture.models import CaptureSession, CaptureState
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _metadata_path(root: Path) -> Path:
@@ -23,15 +23,19 @@ def list_sessions(root: Path) -> list[CaptureSession]:
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
-        item = json.loads(line)
-        sessions.append(
-            CaptureSession(
-                session_id=item["session_id"],
-                state=CaptureState(item["state"]),
-                started_at=item["started_at"],
-                storage_path=Path(item["storage_path"]),
+        try:
+            item = json.loads(line)
+            sessions.append(
+                CaptureSession(
+                    session_id=item["session_id"],
+                    state=CaptureState(item["state"]),
+                    started_at=item["started_at"],
+                    storage_path=Path(item["storage_path"]),
+                )
             )
-        )
+        except (ValueError, KeyError, TypeError):
+            # Tolerate partially written or corrupt lines instead of losing session history.
+            continue
     return sessions
 
 

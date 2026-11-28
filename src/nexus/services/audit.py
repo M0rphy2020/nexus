@@ -1,6 +1,6 @@
-from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 import json
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -37,7 +37,11 @@ def read_audit_entries(path: Path, *, limit: int = 20) -> list[AuditEntry]:
         for line in handle:
             if not line.strip():
                 continue
-            entries.append(AuditEntry(**json.loads(line)))
+            try:
+                entries.append(AuditEntry(**json.loads(line)))
+            except (ValueError, TypeError):
+                # Tolerate partially written or corrupt lines instead of losing the audit history.
+                continue
 
     return entries[-limit:]
 
@@ -54,7 +58,7 @@ def new_audit_entry(
 ) -> AuditEntry:
     """Create a timestamped audit entry using UTC."""
     return AuditEntry(
-        timestamp=datetime.now(timezone.utc).isoformat(),
+        timestamp=datetime.now(UTC).isoformat(),
         service=service,
         action=action,
         risk=risk,

@@ -1,7 +1,7 @@
 import subprocess
 import unittest
 
-from nexus.packages.pacman import inspect_updates
+from nexus.packages.pacman import PackageManagerError, inspect_updates
 
 
 class PacmanTests(unittest.TestCase):
@@ -35,7 +35,7 @@ class PacmanTests(unittest.TestCase):
         def fake_runner(command):
             return subprocess.CompletedProcess(command, 2, stdout="", stderr="database error")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(PackageManagerError):
             inspect_updates(fake_runner)
 
 

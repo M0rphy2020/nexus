@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import shutil
+from dataclasses import dataclass
+
+
+class ServiceInspectionError(RuntimeError):
+    """Raised when native service inspection cannot be completed safely."""
 
 
 @dataclass(frozen=True)

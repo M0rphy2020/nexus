@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from PySide6.QtCore import QThread, Signal
 
 from nexus.doctor import run_checks
-from nexus.packages.pacman import inspect_updates
+from nexus.packages.generic import inspect_updates
 from nexus.sensors.system import collect_snapshot
-from nexus.services.systemd import inspect_services
+from nexus.services.inspection import inspect_services
 
 
 @dataclass(frozen=True)

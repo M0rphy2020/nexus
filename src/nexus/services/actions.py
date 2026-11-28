@@ -3,7 +3,6 @@ from typing import Literal
 
 from nexus.services.backend import ServiceBackend, detect_service_backend
 
-
 ServiceAction = Literal["start", "stop", "restart"]
 _ALLOWED_ACTIONS: frozenset[str] = frozenset({"start", "stop", "restart"})
 

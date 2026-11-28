@@ -4,7 +4,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 DEFAULT_UNIT_PATH = Path.home() / ".config/systemd/user/nexus-scheduler.service"
 
 

@@ -1,19 +1,34 @@
 from __future__ import annotations
 
 from nexus.doctor import checks_to_dict, overall_status, run_checks
-from nexus.packages.pacman import inspect_updates
-from nexus.scheduler.store import ScheduleStore
+from nexus.packages.generic import inspect_updates
+from nexus.scheduler.store import ScheduleStore, ScheduleStoreError
 from nexus.sensors.system import collect_snapshot
-from nexus.services.systemd import inspect_services
+from nexus.services.backend import ServiceInspectionError
+from nexus.services.inspection import inspect_services
 
 
 def collect_summary() -> dict:
     """Collect a read-only operational snapshot across NEXUS subsystems."""
     snapshot = collect_snapshot()
     checks = run_checks(snapshot)
-    services = inspect_services()
-    updates = inspect_updates()
-    jobs = ScheduleStore().load()
+
+    notes: list[str] = []
+    try:
+        services = inspect_services()
+    except ServiceInspectionError as exc:
+        services = []
+        notes.append(f"service inspection unavailable: {exc}")
+    try:
+        updates = inspect_updates()
+    except (OSError, RuntimeError) as exc:
+        updates = []
+        notes.append(f"package inspection unavailable: {exc}")
+    try:
+        jobs = ScheduleStore().load()
+    except ScheduleStoreError as exc:
+        jobs = []
+        notes.append(f"scheduler state unavailable: {exc}")
 
     failed_services = [service.unit for service in services if service.active_state == "failed"]
 
@@ -49,6 +64,7 @@ def collect_summary() -> dict:
             "enabled": sum(job.enabled for job in jobs),
             "due": sum(job.due() for job in jobs),
         },
+        "notes": notes,
         "read_only": True,
     }
 
@@ -72,6 +88,8 @@ def format_summary(payload: dict) -> str:
     if services["failed_units"]:
         lines.append("Failed services:")
         lines.extend(f"  - {unit}" for unit in services["failed_units"])
+    for note in payload.get("notes", []):
+        lines.append(f"Note: {note}")
     if packages["items"]:
         lines.append("Pending package updates:")
         lines.extend(

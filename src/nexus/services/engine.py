@@ -1,11 +1,10 @@
-from dataclasses import dataclass
 import subprocess
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from nexus.services.actions import ServiceActionProposal
 from nexus.services.audit import new_audit_entry, write_audit_entry
-
 
 CommandRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 

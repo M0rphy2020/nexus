@@ -115,7 +115,7 @@ class MainWindow(QMainWindow):
         mode = QLabel("●  LOCAL / CONFIRMATION-GATED")
         mode.setObjectName("modeBadge")
         side.addWidget(mode)
-        version = QLabel("NEXUS 0.2.0-alpha")
+        version = QLabel("NEXUS 0.6.0-alpha")
         version.setObjectName("sidebarVersion")
         side.addWidget(version)
         root_layout.addWidget(sidebar)
@@ -336,7 +336,7 @@ class MainWindow(QMainWindow):
         if worker is not None:
             worker.deleteLater()
 
-    def closeEvent(self, event) -> None:  # type: ignore[override]
+    def closeEvent(self, event) -> None:  # type: ignore[override]  # noqa: N802 - Qt API
         if self.worker is not None and self.worker.isRunning():
             self.worker.wait()
         event.accept()
