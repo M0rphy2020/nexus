@@ -94,6 +94,9 @@ The result is intentionally personal, local-first, and inspectable. There is no 
 | Watch the machine live | `nexus watch` | Refreshing read-only terminal dashboard |
 | Open a local web console | `nexus serve` | Read-only browser dashboard + JSON API on loopback |
 | Export Prometheus metrics | `nexus serve` → `/metrics` | Standard gauges consumable by Grafana |
+| Alert on capacity forecasts | `nexus-scheduler` + webhooks | POST structured JSON alerts to webhook URLs |
+| Import a Grafana dashboard | `grafana/nexus-dashboard.json` | Pre-built dashboard for all NEXUS gauges |
+| Deploy as a systemd service | `systemd/nexus-serve.service` | Hardened unit with loopback-only access |
 | Run health checks | `nexus doctor` | Non-destructive CPU, memory, disk, network health checks |
 | Export health data | `nexus report` | Structured JSON report |
 | Diagnose problems | `nexus diagnose` | Findings → incidents → remediation proposals (current + persisted trend evidence + live process evidence + capacity forecasts) |
@@ -333,7 +336,11 @@ NEXUS is intentionally built with boring, inspectable primitives where they make
 - Prometheus `/metrics` endpoint for Grafana and OpenMetrics-compatible scrapers
 - hash-chain audit integrity (SHA-256 linked entries, tamper-evident)
 - sparkline trend charts in the web console (canvas-rendered, zero dependencies)
-- performance benchmark tests with 100ms endpoint budgets and cache efficiency proofs
+- webhook alerting for capacity forecasts (POST structured JSON)
+- pre-built Grafana dashboard for the /metrics Prometheus endpoint
+- production systemd service units with security hardening
+- Architecture Decision Records (docs/adr.md) covering storage, forecasting, security, and integrity
+- API versioning: /api/v1/* as alias for /api/*
 - native Linux package/service capability detection
 - read-only Windows telemetry (ctypes, `tasklist`, `sc.exe`) so the platform can be developed and demoed on workstations
 - PySide6 for the desktop UI, with its presentation logic extracted into Qt-free, headless-tested modules

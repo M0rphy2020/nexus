@@ -4,7 +4,17 @@ All notable changes to NEXUS are documented here.
 
 ## [Unreleased] - 2026-11-28
 
-### Added — platform integration and performance guarantees
+### Added — production operations platform
+
+- Added **webhook alerting** (`nexus/server/alerting.py`): when the scheduler's `observe` action produces a credible capacity forecast, it POSTs a structured JSON alert to every configured webhook URL (`.nexus/webhooks.json`). Fire-and-forget with a 5-second timeout; a slow webhook never blocks the scheduler loop. Payload includes metric, threshold, days remaining, slope, r², hostname, and a human-readable message.
+- Added **API versioning**: `/api/v1/status` is now an alias for `/api/status` (and likewise for every endpoint). Consumers can pin to a version while the unversioned path continues to work.
+- Added a **pre-built Grafana dashboard** (`grafana/nexus-dashboard.json`): a ready-to-import dashboard with panels for CPU/memory/disk trends, service counts, package updates, active findings, and stored observations — all consuming the `/metrics` Prometheus endpoint.
+- Added **production systemd service units** (`systemd/nexus-serve.service`): hardened with `NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, `IPAddressAllow=localhost`, and `Restart=on-failure`. Install with `systemctl enable nexus-serve`.
+- Added **Architecture Decision Records** (`docs/adr.md`): four documented engineering decisions — SQLite for storage, OLS for forecasting, loopback-only for the web console, and hash-chain for audit integrity. Each ADR covers context, decision, rejected alternatives, and consequences.
+- Added **webhook tests** (`tests/test_webhook.py`): structured payload verification, failed-webhook handling, config loading, and URL filtering.
+- Added **data retention auto-cleanup** in the scheduler's `observe` action: after recording an observation, telemetry history is automatically pruned to the configured limit (500 by default), so the SQLite store never grows unbounded.
+
+## [previous] - 2026-11-28
 
 - Added a **Prometheus `/metrics` endpoint** (`nexus/server/metrics.py`): the web console now exports every gauge — CPU, memory, disk, service counts, package updates, findings, observations — in standard text exposition format with `HELP` and `TYPE` blocks. Grafana and any OpenMetrics scraper can consume NEXUS with zero adapters.
 - Added **hash-chain audit integrity** (`nexus/audit/integrity.py`): every audit entry's SHA-256 is linked to its predecessor, making silent tampering detectable. `verify_chain` recomputes the full chain and `build_chain_hashes` produces verifiable links. Includes a property-based test that verifies tampering at any position is always detected (50 trials with randomized chain lengths and tamper positions).

@@ -40,17 +40,21 @@ def _run_action(action: str) -> tuple[bool, str]:
             observation = append_observation(collect_snapshot())
         except SensorError as exc:
             return False, f"Observation unavailable: {exc}"
-        forecasts = build_forecasts(read_observations(), load_config())
-        alarming = [
-            forecast
-            for forecast in forecasts
-            if forecast.days_remaining is not None
-        ]
+        observations = read_observations()
+        config = load_config()
+        forecasts = build_forecasts(observations, config)
+        alarming = [forecast for forecast in forecasts if forecast.days_remaining is not None]
         if alarming:
             summary = ", ".join(
                 f"{forecast.metric} reaches {forecast.threshold:g}% in ~{forecast.days_remaining}d"
                 for forecast in alarming
             )
+            # Send webhook alerts (fire-and-forget; never blocks the loop).
+            from nexus.server.alerting import load_webhooks, send_forecast_alert
+            webhooks = load_webhooks()
+            for forecast in alarming:
+                for url in webhooks:
+                    send_forecast_alert(forecast, url, hostname=observation.snapshot.get("hostname", "unknown"))
             return True, f"Observed at {observation.timestamp}; forecast: {summary}"
         return True, f"Observed at {observation.timestamp}; no credible capacity trend yet"
     return False, f"Unknown scheduled action: {action}"

@@ -109,6 +109,9 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
 
     def _route(self, path: str, query: dict) -> None:
         service = self.service
+        # API versioning: /api/v1/status is an alias for /api/status.
+        if path.startswith("/api/v1/"):
+            path = "/api/" + path[len("/api/v1/"):]
         if path == "/api/status":
             return self._send_json(service.status())
         if path == "/api/doctor":
