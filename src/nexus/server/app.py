@@ -23,6 +23,7 @@ from nexus import __version__
 from nexus.history import collect_history
 from nexus.sensors.system import SensorError
 from nexus.server.dashboard import DASHBOARD_HTML
+from nexus.server.ratelimit import TokenBucket
 from nexus.server.state import TelemetryService
 
 
@@ -40,6 +41,7 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
 
     service: TelemetryService
     token: str | None = None
+    limiter: TokenBucket | None = None
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002 - http.server API
         # Keep the console quiet; per-request logs add noise without audit value.
@@ -67,6 +69,13 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
         return secrets.compare_digest(supplied, self.token)
 
     def do_GET(self) -> None:  # noqa: N802 - http.server API
+        client = self.client_address[0]
+        if self.limiter is not None and not self.limiter.allow(client):
+            retry = self.limiter.retry_after(client)
+            self.send_response(HTTPStatus.TOO_MANY_REQUESTS)
+            self.send_header("Retry-After", str(max(1, int(retry))))
+            self._send_json({"error": "rate limit exceeded; retry shortly", "read_only": True}, HTTPStatus.TOO_MANY_REQUESTS)
+            return None
         parsed = urlparse(self.path)
         query = parse_qs(parsed.query)
         if not self._authorized(query):
@@ -127,12 +136,15 @@ def build_server(
     *,
     interval: float = 2.0,
     token: str | None = None,
+    rate: float | None = None,
+    burst: int | None = None,
 ) -> ThreadingHTTPServer:
     """Build a threaded, read-only NEXUS server bound to host:port."""
+    limiter = TokenBucket(rate=rate, burst=burst) if rate else None
     handler = type(
         "BoundNexusHandler",
         (NexusRequestHandler,),
-        {"service": TelemetryService(interval), "token": token},
+        {"service": TelemetryService(interval), "token": token, "limiter": limiter},
     )
     return ThreadingHTTPServer((host, port), handler)
 

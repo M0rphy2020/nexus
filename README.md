@@ -323,17 +323,21 @@ The architecture also exposes extension points through the plugin system and con
 NEXUS is intentionally built with boring, inspectable primitives where they make sense:
 
 - Python 3.11+
-- `unittest` test suite (220+ tests)
+- `unittest` test suite (240+ tests) including property-based forecast invariant tests
 - injectable system command runners for deterministic tests
 - structured dataclasses/models for findings and incidents
 - JSON and JSON Lines for machine-readable output; SQLite (WAL) for local telemetry, audit, and incident stores with automatic legacy migration
 - gated statistical capacity forecasting (least squares trends, slope standard error with 95% confidence ranges, EWMA momentum, r² quality gates, horizon limits)
-- a local read-only web console and JSON API built on the standard library's `http.server`
+- a local read-only web console and JSON API with rate limiting, built on the standard library's `http.server`
 - native Linux package/service capability detection
 - read-only Windows telemetry (ctypes, `tasklist`, `sc.exe`) so the platform can be developed and demoed on workstations
 - PySide6 for the desktop UI, with its presentation logic extracted into Qt-free, headless-tested modules
-- GitHub Actions CI across Python 3.11, 3.12 and 3.13 plus a ruff lint job
-- ruff-enforced lint policy declared in `pyproject.toml`
+- CI with **five quality gates**: ruff lint, mypy type check, coverage (80% threshold), pip-audit security, and a 3-version test matrix
+- ruff-enforced lint policy and mypy type checking declared in `pyproject.toml`
+- production Dockerfile (multi-stage, unprivileged, health-checked)
+- shell completions for bash and zsh
+- Makefile and pre-commit hooks for developer productivity
+- OpenAPI 3.1 specification for the web console JSON API
 - build-and-check workflow for sdist/wheel on every version tag
 - system-wide installation using the host Python, without requiring pipx
 

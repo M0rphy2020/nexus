@@ -1,0 +1,116 @@
+openapi: 3.1.0
+info:
+  title: NEXUS Local Observability API
+  description: |
+    Read-only JSON API served by `nexus serve` on the loopback interface.
+    Every endpoint is GET-only and maps to the same collectors the CLI uses.
+    Mutations are rejected with 405 before routing.
+  version: 0.7.0a1
+  license:
+    name: MIT
+servers:
+  - url: http://127.0.0.1:8791
+    description: Local console (default)
+paths:
+  /:
+    get:
+      summary: Embedded web console
+      responses:
+        "200":
+          description: Single-file HTML dashboard
+          content:
+            text/html: {}
+  /api/health:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+                  version: { type: string }
+                  read_only: { type: boolean }
+  /api/status:
+    get:
+      summary: Current system snapshot
+      responses:
+        "200":
+          description: Host, CPU, memory, disk, network
+        "503":
+          description: Telemetry unavailable on this platform
+  /api/doctor:
+    get:
+      summary: Health checks and overall status
+      responses:
+        "200":
+          description: Doctor checks with status and detail
+  /api/diagnose:
+    get:
+      summary: Full diagnostic pipeline
+      responses:
+        "200":
+          description: Findings, incidents (with lifecycle), remediation, process evidence
+  /api/services:
+    get:
+      summary: Native service inventory
+      responses:
+        "200":
+          description: Service list, summary counts, failed units
+  /api/packages:
+    get:
+      summary: Detected package manager and pending updates
+      responses:
+        "200":
+          description: Updates list or honest error when no backend is detected
+  /api/top:
+    get:
+      summary: Busiest processes by CPU and memory
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 10, minimum: 1 }
+      responses:
+        "200":
+          description: Process samples
+  /api/history:
+    get:
+      summary: Unified audit history
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, minimum: 1 }
+      responses:
+        "200":
+          description: Merged service + scheduler audit entries
+  /api/observations:
+    get:
+      summary: Persisted observations and capacity forecasts
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 120, minimum: 1 }
+      responses:
+        "200":
+          description: Observations, trend findings, and gated forecasts
+  /api/{path}:
+    get:
+      summary: Unknown endpoint
+      parameters:
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "404":
+          description: JSON 404
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+security:
+  - bearerAuth: []

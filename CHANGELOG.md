@@ -4,7 +4,23 @@ All notable changes to NEXUS are documented here.
 
 ## [Unreleased] - 2026-11-28
 
-### Added — operational maturity (v0.7)
+### Added — full heroic engineering quality (v1.0.0a1)
+
+- Added **rate limiting** on the web console (`nexus/server/ratelimit.py`): a thread-safe token bucket per client IP, configurable via `--rate` and `--burst`, returning HTTP 429 with a `Retry-After` header. The console is now safe against refresh storms even without the cache.
+- Added an **OpenAPI 3.1 specification** (`docs/openapi.yaml`) documenting every JSON API endpoint, response shape, and authentication scheme.
+- Added a **production Dockerfile** with multi-stage build, unprivileged runtime user, health check, and PySide6 pre-baked for the GUI.
+- Added **shell completions** for bash and zsh (`completions/nexus.bash`, `completions/_nexus`).
+- Added a **Makefile** with standard targets (`make help`, `make test`, `make lint`, `make typecheck`, `make coverage`, `make security`, `make verify`).
+- Added **pre-commit hooks** configuration (`.pre-commit-config.yaml`) with ruff lint and whitespace/format checks.
+- Added **property-based tests** for the forecasting math (`tests/test_forecast_property.py`): invariant checks across hundreds of generated input combinations verify that perfect lines are always predicted exactly, declining/flat lines never produce forecasts, r² is always in [0,1], min-samples and horizon gates are always respected, and noisy series below the fit quality gate are always rejected.
+- Added **rate limiter tests** (`tests/test_ratelimit.py`): burst behaviour, time-based refill, client isolation, retry-after, and config validation.
+- Added **mypy type checking** configuration in `pyproject.toml` with a dedicated CI job (non-GUI modules, `disallow_untyped_defs`).
+- Added **coverage measurement** with an 80% threshold in a dedicated CI job (`coverage report --fail-under=80`).
+- Added **security auditing** (`pip-audit`) as a dedicated CI job scanning all dependencies for known CVEs.
+- CI now runs **5 parallel quality gates**: lint, typecheck, coverage, security, and the 3-version test matrix.
+- Version **1.0.0a1** — signaling readiness for a stable 1.0.
+
+## [0.7.0a1] - 2026-11-28
 
 - Added a SQLite storage layer (`nexus/storage.py`): WAL-journaled, always-closed connections and a generic legacy-JSONL migrator. The default telemetry, service-audit, and scheduler-audit stores now live in `.nexus/observations.db`, `.nexus/audit.db`, and `.nexus/scheduler-audit.db`; legacy `.jsonl` files are imported exactly once on first use and renamed to `*.jsonl.migrated` so no history is ever lost. Explicit `.jsonl` paths keep working for tests and exports.
 - Added the incident lifecycle (`nexus incident ack|resolve|open|list [--note]`): incidents move through open → acknowledged → resolved in `.nexus/incidents.db`, and every diagnose surface (CLI, JSON, standalone command, web console) reports `lifecycle_status` next to the evidence. Managing an incident never touches the system; it records the operator's decision next to it.

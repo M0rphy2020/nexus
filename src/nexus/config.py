@@ -66,6 +66,9 @@ def _merge_section(section: str, template: object, value_types: dict[str, type],
     return type(template)(**merged)
 
 
+_NUMERIC: tuple[type, ...] = (int, float)
+
+
 def load_config(path: Path | None = None) -> NEXUSConfig:
     """Load NEXUS configuration, falling back to documented defaults."""
     resolved = path or _resolve_path()
@@ -79,22 +82,22 @@ def load_config(path: Path | None = None) -> NEXUSConfig:
     doctor = _merge_section(
         "doctor",
         DEFAULT_CONFIG.doctor,
-        {"memory_warn_percent": (int, float), "disk_warn_percent": (int, float), "cpu_warn_percent": (int, float)},
+        {"memory_warn_percent": _NUMERIC, "disk_warn_percent": _NUMERIC, "cpu_warn_percent": _NUMERIC},
         data.get("doctor", {}),
     )
     trends = _merge_section(
         "trends",
         DEFAULT_CONFIG.trends,
-        {"memory_percent": (int, float), "disk_percent": (int, float), "cpu_percent": (int, float), "observations_required": int},
+        {"memory_percent": _NUMERIC, "disk_percent": _NUMERIC, "cpu_percent": _NUMERIC, "observations_required": int},
         data.get("trends", {}),
     )
     forecast = _merge_section(
         "forecast",
         DEFAULT_CONFIG.forecast,
-        {"disk_percent": (int, float), "memory_percent": (int, float), "horizon_days": int, "min_samples": int, "min_fit_quality": (int, float)},
+        {"disk_percent": _NUMERIC, "memory_percent": _NUMERIC, "horizon_days": int, "min_samples": int, "min_fit_quality": _NUMERIC},
         data.get("forecast", {}),
     )
-    return NEXUSConfig(doctor=doctor, trends=trends, forecast=forecast)
+    return NEXUSConfig(doctor=doctor, trends=trends, forecast=forecast)  # type: ignore[arg-type]
 
 
 def _resolve_path() -> Path | None:

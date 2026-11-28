@@ -115,7 +115,7 @@ class MainWindow(QMainWindow):
         mode = QLabel("●  LOCAL / CONFIRMATION-GATED")
         mode.setObjectName("modeBadge")
         side.addWidget(mode)
-        version = QLabel("NEXUS 0.7.0-alpha")
+        version = QLabel("NEXUS 1.0.0-alpha")
         version.setObjectName("sidebarVersion")
         side.addWidget(version)
         root_layout.addWidget(sidebar)

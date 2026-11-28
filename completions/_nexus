@@ -1,0 +1,48 @@
+#compdef nexus
+# Zsh completion for the NEXUS CLI.
+# Install to: /usr/local/share/zsh/site-functions/_nexus
+
+_nexus() {
+    local -a commands
+    commands=(
+        'status:show a system snapshot'
+        'doctor:run non-destructive health checks'
+        'diagnose:findings, incidents, remediation proposals'
+        'automate:evaluate automation rules in dry-run mode'
+        'top:show the busiest processes'
+        'watch:show a live terminal dashboard'
+        'serve:serve the local read-only web console'
+        'services:inspect native services'
+        'packages:inspect or plan package updates'
+        'service:plan or execute a service action'
+        'history:show recent audit entries'
+        'incident:manage incident lifecycle'
+        'report:write a JSON health report'
+    )
+
+    _arguments -C \
+        '1: :->command' \
+        '2: :->subcommand' \
+        '*:: :->args'
+
+    case $state in
+        command)
+            _describe 'command' commands
+            ;;
+        subcommand)
+            case ${words[1]} in
+                service)
+                    _values 'action' start stop restart
+                    ;;
+                incident)
+                    _values 'action' ack resolve open list
+                    ;;
+                packages)
+                    _values 'action' update
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+_nexus "$@"

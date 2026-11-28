@@ -95,6 +95,8 @@ def linear_trend(points: Sequence[tuple[float, float]]) -> TrendResult | None:
     variance_y = count * sum_yy - sum_y * sum_y
     # A perfectly flat series has an exact fit; there is simply no growth.
     r_squared = 1.0 if variance_y == 0 else ((count * sum_xy - sum_x * sum_y) ** 2) / (denominator * variance_y)
+    # Clamp to [0, 1] — floating point arithmetic can produce r² marginally outside the range.
+    r_squared = max(0.0, min(1.0, r_squared))
     return TrendResult(slope_per_day=slope, intercept=intercept, r_squared=r_squared, samples=count)
 
 
